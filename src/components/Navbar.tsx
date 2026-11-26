@@ -52,6 +52,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
         { id: 'service-widow', label: t.nav.widow },
         { id: 'service-education', label: t.nav.education },
         { id: 'service-medical', label: t.nav.medical },
+        {
+          id: 'kanya-vivah-registration',
+          label:
+            language === 'en'
+              ? 'Apply for Kanya Vivah Assistance'
+              : 'कन्या विवाह सहायता हेतु आवेदन करें',
+        },
         { id: 'services', label: t.nav.allServices },
       ],
     },
@@ -142,7 +149,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
                     </button>
 
                     {servicesDropdownOpen && (
-                      <div className="absolute top-full left-0 w-52 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                      <div className="absolute top-full left-0 w-64 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                         {link.items?.map((item) => (
                           <button
                             key={item.id}
@@ -336,6 +343,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
           >
             <Award className="w-4 h-4 text-amber-600" />
             <span>{language === 'en' ? 'Become a Life Member (₹5,000)' : 'आजीवन सदस्य बनें (₹5,000)'}</span>
+          </button>
+
+          <button
+            onClick={() => handleNavClick('kanya-vivah-registration')}
+            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 ${
+              currentPage === 'kanya-vivah-registration'
+                ? 'bg-rose-100 text-rose-900'
+                : 'text-rose-800 bg-rose-50/70'
+            }`}
+          >
+            <Heart className="w-4 h-4 text-rose-600 fill-rose-600 shrink-0" />
+            <span>
+              {language === 'en'
+                ? 'Apply for Kanya Vivah Assistance'
+                : 'कन्या विवाह सहायता हेतु आवेदन करें'}
+            </span>
           </button>
 
           {navLinks.map((item) => (

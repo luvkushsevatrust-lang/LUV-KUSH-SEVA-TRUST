@@ -4,7 +4,8 @@ export type ServiceCategory =
   | 'widow' // विधवा आश्रम
   | 'education' // निःशुल्क शिक्षा
   | 'medical' // निःशुल्क इलाज
-  | 'social_welfare'; // स्वस्थ समाज, उन्नत समाज
+  | 'social_welfare' // स्वस्थ समाज, उन्नत समाज
+  | 'kanya_vivah'; // कन्या विवाह सहायता
 
 export type ApplicationStatus =
   | 'Pending'
@@ -13,8 +14,47 @@ export type ApplicationStatus =
   | 'Rejected'
   | 'Completed';
 
+export interface KanyaVivahDocumentChecklist {
+  brideGroomId: boolean;
+  applicantIncomeRation: boolean;
+  weddingCardOrCertificate: boolean;
+  bankPassbook: boolean;
+}
+
+export interface KanyaVivahDocs {
+  brideGroomIdUrl?: string;
+  applicantIncomeRationUrl?: string;
+  weddingCardUrl?: string;
+  bankPassbookUrl?: string;
+  signatureUrl?: string;
+}
+
+export interface KanyaVivahDetails {
+  applicationDate: string; // YYYY-MM-DD
+  annualIncome: string;
+  occupation: string;
+  brideName: string;
+  brideAadhaar: string;
+  brideDob: string;
+  brideAge: string;
+  groomName: string;
+  groomAge: string;
+  groomFatherName: string;
+  weddingDate: string;
+  groomAddress: string;
+  weddingVenue: string;
+  assistanceTypes: string[];
+  documentChecklist: KanyaVivahDocumentChecklist;
+  declarationAccepted: boolean;
+  applicantSignatureText: string;
+  officeVerifierNotes?: string;
+  officeApprovedAssistance?: string;
+  officeVerifiedBy?: string;
+  officeVerifiedAt?: string;
+}
+
 export interface ServiceApplication {
-  id: string; // e.g. LKST-APP-2026-1001
+  id: string; // e.g. LKST-APP-2026-1001 or LKST-KV-2026-1001
   serviceCategory: ServiceCategory;
   serviceTitleHi: string;
   fullName: string;
@@ -41,6 +81,8 @@ export interface ServiceApplication {
   statusRemarks?: string;
   submittedAt: string;
   reviewedAt?: string;
+  kanyaVivah?: KanyaVivahDetails;
+  kanyaVivahDocs?: KanyaVivahDocs;
 }
 
 export type IdCardCategory =

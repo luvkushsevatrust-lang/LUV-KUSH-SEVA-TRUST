@@ -537,6 +537,8 @@ function mapApplicationRow(row: any): ServiceApplication {
     photoUrl: row.photo_url || raw.photoUrl,
     aadhaarFrontUrl: row.aadhaar_front_url ?? raw.aadhaarFrontUrl,
     aadhaarBackUrl: row.aadhaar_back_url ?? raw.aadhaarBackUrl,
+    kanyaVivah: row.kanya_vivah || raw.kanyaVivah,
+    kanyaVivahDocs: raw.kanyaVivahDocs,
   };
 }
 
@@ -621,7 +623,7 @@ function mapVolunteerRow(row: any): Volunteer {
 }
 
 const APPLICATION_LIST_COLS =
-  'id, service_category, service_title_hi, full_name, father_or_husband_name, mother_name, dob, gender, mobile, email, aadhaar_number, address, state, district, pincode, status, submitted_at, remarks, photo_url';
+  'id, service_category, service_title_hi, full_name, father_or_husband_name, mother_name, dob, gender, mobile, email, aadhaar_number, address, state, district, pincode, status, submitted_at, remarks, photo_url, kanya_vivah:raw_data->kanyaVivah';
 const STUDENT_LIST_COLS =
   'id, registration_number, full_name, father_name, mother_name, dob, gender, mobile, email, aadhaar_number, address, current_class, school_or_college, category, status, registered_at, password, photo_url';
 const ID_CARD_COLS =
@@ -699,6 +701,19 @@ export const SupabaseService = {
     });
   },
 
+  async fetchKanyaVivahApplications(limit = 150): Promise<ServiceApplication[] | null> {
+    return safeQuery(async () => {
+      const { data, error } = await supabase
+        .from('applications')
+        .select(APPLICATION_LIST_COLS)
+        .eq('service_category', 'kanya_vivah')
+        .order('submitted_at', { ascending: false })
+        .limit(limit);
+      if (error || !data) return null;
+      return data.map(mapApplicationRow);
+    });
+  },
+
   async fetchApplicationDetails(id: string): Promise<Partial<ServiceApplication> | null> {
     return safeQuery(async () => {
       const { data, error } = await supabase
@@ -713,6 +728,8 @@ export const SupabaseService = {
         id: data.id,
         aadhaarFrontUrl: data.aadhaar_front_url || raw.aadhaarFrontUrl || '',
         aadhaarBackUrl: data.aadhaar_back_url || raw.aadhaarBackUrl || '',
+        kanyaVivah: raw.kanyaVivah,
+        kanyaVivahDocs: raw.kanyaVivahDocs,
       };
     });
   },
@@ -783,6 +800,62 @@ export const SupabaseService = {
       return !error;
     });
     return Boolean(res);
+  },
+
+  async updateKanyaVivahOfficeReview(
+    id: string,
+    params: {
+      status: string;
+      statusRemarks?: string;
+      officeVerifierNotes: string;
+      officeApprovedAssistance: string;
+      officeVerifiedBy?: string;
+    }
+  ): Promise<{ success: boolean; error?: string; verifiedAt?: string }> {
+    try {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('applications')
+        .select('raw_data')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (fetchErr) {
+        return { success: false, error: fetchErr.message };
+      }
+
+      const verifiedAt = new Date().toISOString();
+      const prevRaw = existing?.raw_data || {};
+      const prevKv = prevRaw.kanyaVivah || {};
+      const nextRaw = {
+        ...prevRaw,
+        status: params.status,
+        statusRemarks: params.statusRemarks ?? prevRaw.statusRemarks,
+        reviewedAt: verifiedAt,
+        kanyaVivah: {
+          ...prevKv,
+          officeVerifierNotes: params.officeVerifierNotes,
+          officeApprovedAssistance: params.officeApprovedAssistance,
+          officeVerifiedBy: params.officeVerifiedBy || 'Trust Admin',
+          officeVerifiedAt: verifiedAt,
+        },
+      };
+
+      const { error: updateErr } = await supabase
+        .from('applications')
+        .update({
+          status: params.status,
+          remarks: params.statusRemarks ?? params.officeVerifierNotes,
+          raw_data: nextRaw,
+        })
+        .eq('id', id);
+
+      if (updateErr) {
+        return { success: false, error: updateErr.message };
+      }
+      return { success: true, verifiedAt };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Update failed' };
+    }
   },
 
   async deleteApplication(id: string): Promise<boolean> {

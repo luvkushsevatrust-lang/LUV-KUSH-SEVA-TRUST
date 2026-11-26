@@ -57,6 +57,20 @@ interface TrustContextType {
   addApplication: (
     data: Omit<ServiceApplication, 'id' | 'status' | 'submittedAt'>
   ) => ServiceApplication;
+  submitKanyaVivahApplication: (
+    data: Omit<ServiceApplication, 'id' | 'status' | 'submittedAt'>
+  ) => Promise<{ application: ServiceApplication; savedToCloud: boolean }>;
+  updateKanyaVivahReview: (
+    id: string,
+    params: {
+      status: ApplicationStatus;
+      statusRemarks?: string;
+      officeVerifierNotes: string;
+      officeApprovedAssistance: string;
+      officeVerifiedBy?: string;
+    }
+  ) => Promise<{ success: boolean; error?: string }>;
+  refreshApplications: () => Promise<void>;
   updateApplicationStatus: (
     id: string,
     status: ApplicationStatus,
@@ -935,7 +949,8 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addApplication = (
     data: Omit<ServiceApplication, 'id' | 'status' | 'submittedAt'>
   ): ServiceApplication => {
-    const newId = `LKST-APP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const prefix = data.serviceCategory === 'kanya_vivah' ? 'LKST-KV-2026-' : 'LKST-APP-2026-';
+    const newId = `${prefix}${Math.floor(1000 + Math.random() * 9000)}`;
     const newApp: ServiceApplication = {
       ...data,
       id: newId,
@@ -945,6 +960,67 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setApplications((prev) => [newApp, ...prev]);
     SupabaseService.saveApplication(newApp);
     return newApp;
+  };
+
+  const submitKanyaVivahApplication = async (
+    data: Omit<ServiceApplication, 'id' | 'status' | 'submittedAt'>
+  ): Promise<{ application: ServiceApplication; savedToCloud: boolean }> => {
+    const newId = `LKST-KV-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const newApp: ServiceApplication = {
+      ...data,
+      id: newId,
+      serviceCategory: 'kanya_vivah',
+      serviceTitleHi: 'कन्या विवाह सहायता',
+      status: 'Pending',
+      submittedAt: new Date().toISOString(),
+    };
+    const savedToCloud = await SupabaseService.saveApplication(newApp);
+    // Strip heavy optional Base64 doc blobs from local state cache (they are safely stored in Supabase and fetched lazily in Admin)
+    const lightApp: ServiceApplication = { ...newApp, kanyaVivahDocs: undefined };
+    setApplications((prev) => [lightApp, ...prev.filter((a) => a.id !== lightApp.id)]);
+    return { application: newApp, savedToCloud };
+  };
+
+  const updateKanyaVivahReview = async (
+    id: string,
+    params: {
+      status: ApplicationStatus;
+      statusRemarks?: string;
+      officeVerifierNotes: string;
+      officeApprovedAssistance: string;
+      officeVerifiedBy?: string;
+    }
+  ): Promise<{ success: boolean; error?: string }> => {
+    const res = await SupabaseService.updateKanyaVivahOfficeReview(id, params);
+    const verifiedAt = res.verifiedAt || new Date().toISOString();
+    setApplications((prev) =>
+      prev.map((app) => {
+        if (app.id !== id) return app;
+        return {
+          ...app,
+          status: params.status,
+          statusRemarks: params.statusRemarks ?? params.officeVerifierNotes,
+          reviewedAt: verifiedAt,
+          kanyaVivah: app.kanyaVivah
+            ? {
+                ...app.kanyaVivah,
+                officeVerifierNotes: params.officeVerifierNotes,
+                officeApprovedAssistance: params.officeApprovedAssistance,
+                officeVerifiedBy: params.officeVerifiedBy || 'Trust Admin',
+                officeVerifiedAt: verifiedAt,
+              }
+            : app.kanyaVivah,
+        };
+      })
+    );
+    return { success: res.success, error: res.error };
+  };
+
+  const refreshApplications = async () => {
+    const latest = await SupabaseService.fetchApplications();
+    if (latest) {
+      setApplications(latest);
+    }
   };
 
   const updateApplicationStatus = (
@@ -963,20 +1039,22 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           };
           SupabaseService.updateApplicationStatusOnly(id, status, updated.statusRemarks);
 
-          // Synchronize associated ID card
-          const existingCard = idCards.find(
-            (c) => c.sourceId === id || c.registrationNumber === id
-          );
-          if (status === 'Approved') {
-            if (existingCard) {
-              updateIdCard(existingCard.id, { status: 'Active' });
-            } else {
-              generateIdCardForRecord('application', updated, 'Active');
+          // Synchronize associated ID card (not applicable for Kanya Vivah assistance applications)
+          if (updated.serviceCategory !== 'kanya_vivah') {
+            const existingCard = idCards.find(
+              (c) => c.sourceId === id || c.registrationNumber === id
+            );
+            if (status === 'Approved') {
+              if (existingCard) {
+                updateIdCard(existingCard.id, { status: 'Active' });
+              } else {
+                generateIdCardForRecord('application', updated, 'Active');
+              }
+            } else if (existingCard) {
+              updateIdCard(existingCard.id, {
+                status: status === 'Rejected' ? 'Rejected' : 'Pending',
+              });
             }
-          } else if (existingCard) {
-            updateIdCard(existingCard.id, {
-              status: status === 'Rejected' ? 'Rejected' : 'Pending',
-            });
           }
 
           return updated;
@@ -992,46 +1070,48 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (app.id === id) {
           const updated = { ...app, ...data };
           SupabaseService.saveApplication(updated);
-          if (data.status === 'Approved') {
-            const existingCard = idCards.find(
-              (c) => c.sourceId === id || c.registrationNumber === id
-            );
-            if (existingCard) {
-              updateIdCard(existingCard.id, {
-                status: 'Active',
-                fullName: data.fullName ?? existingCard.fullName,
-                fatherOrHusbandName: data.fatherOrHusbandName ?? existingCard.fatherOrHusbandName,
-                motherName: data.motherName ?? existingCard.motherName,
-                dob: data.dob ?? existingCard.dob,
-                gender: data.gender ?? existingCard.gender,
-                mobile: data.mobile ?? existingCard.mobile,
-                address: data.address ?? existingCard.address,
-                district: data.district ?? existingCard.district,
-                photoUrl: data.photoUrl !== undefined ? data.photoUrl : existingCard.photoUrl,
-                aadhaarFrontUrl: data.aadhaarFrontUrl !== undefined ? data.aadhaarFrontUrl : existingCard.aadhaarFrontUrl,
-                aadhaarBackUrl: data.aadhaarBackUrl !== undefined ? data.aadhaarBackUrl : existingCard.aadhaarBackUrl,
-              });
+          if (updated.serviceCategory !== 'kanya_vivah') {
+            if (data.status === 'Approved') {
+              const existingCard = idCards.find(
+                (c) => c.sourceId === id || c.registrationNumber === id
+              );
+              if (existingCard) {
+                updateIdCard(existingCard.id, {
+                  status: 'Active',
+                  fullName: data.fullName ?? existingCard.fullName,
+                  fatherOrHusbandName: data.fatherOrHusbandName ?? existingCard.fatherOrHusbandName,
+                  motherName: data.motherName ?? existingCard.motherName,
+                  dob: data.dob ?? existingCard.dob,
+                  gender: data.gender ?? existingCard.gender,
+                  mobile: data.mobile ?? existingCard.mobile,
+                  address: data.address ?? existingCard.address,
+                  district: data.district ?? existingCard.district,
+                  photoUrl: data.photoUrl !== undefined ? data.photoUrl : existingCard.photoUrl,
+                  aadhaarFrontUrl: data.aadhaarFrontUrl !== undefined ? data.aadhaarFrontUrl : existingCard.aadhaarFrontUrl,
+                  aadhaarBackUrl: data.aadhaarBackUrl !== undefined ? data.aadhaarBackUrl : existingCard.aadhaarBackUrl,
+                });
+              } else {
+                generateIdCardForRecord('application', updated, 'Active');
+              }
             } else {
-              generateIdCardForRecord('application', updated, 'Active');
-            }
-          } else {
-            const existingCard = idCards.find(
-              (c) => c.sourceId === id || c.registrationNumber === id
-            );
-            if (existingCard) {
-              updateIdCard(existingCard.id, {
-                fullName: data.fullName ?? existingCard.fullName,
-                fatherOrHusbandName: data.fatherOrHusbandName ?? existingCard.fatherOrHusbandName,
-                motherName: data.motherName ?? existingCard.motherName,
-                dob: data.dob ?? existingCard.dob,
-                gender: data.gender ?? existingCard.gender,
-                mobile: data.mobile ?? existingCard.mobile,
-                address: data.address ?? existingCard.address,
-                district: data.district ?? existingCard.district,
-                photoUrl: data.photoUrl !== undefined ? data.photoUrl : existingCard.photoUrl,
-                aadhaarFrontUrl: data.aadhaarFrontUrl !== undefined ? data.aadhaarFrontUrl : existingCard.aadhaarFrontUrl,
-                aadhaarBackUrl: data.aadhaarBackUrl !== undefined ? data.aadhaarBackUrl : existingCard.aadhaarBackUrl,
-              });
+              const existingCard = idCards.find(
+                (c) => c.sourceId === id || c.registrationNumber === id
+              );
+              if (existingCard) {
+                updateIdCard(existingCard.id, {
+                  fullName: data.fullName ?? existingCard.fullName,
+                  fatherOrHusbandName: data.fatherOrHusbandName ?? existingCard.fatherOrHusbandName,
+                  motherName: data.motherName ?? existingCard.motherName,
+                  dob: data.dob ?? existingCard.dob,
+                  gender: data.gender ?? existingCard.gender,
+                  mobile: data.mobile ?? existingCard.mobile,
+                  address: data.address ?? existingCard.address,
+                  district: data.district ?? existingCard.district,
+                  photoUrl: data.photoUrl !== undefined ? data.photoUrl : existingCard.photoUrl,
+                  aadhaarFrontUrl: data.aadhaarFrontUrl !== undefined ? data.aadhaarFrontUrl : existingCard.aadhaarFrontUrl,
+                  aadhaarBackUrl: data.aadhaarBackUrl !== undefined ? data.aadhaarBackUrl : existingCard.aadhaarBackUrl,
+                });
+              }
             }
           }
           return updated;
@@ -2089,6 +2169,9 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateSettings,
         applications,
         addApplication,
+        submitKanyaVivahApplication,
+        updateKanyaVivahReview,
+        refreshApplications,
         updateApplicationStatus,
         updateApplication,
         deleteApplication,

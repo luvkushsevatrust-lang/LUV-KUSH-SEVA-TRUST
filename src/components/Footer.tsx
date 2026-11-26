@@ -110,6 +110,16 @@ export const Footer: React.FC = () => {
                   {t.nav.medical}
                 </button>
               </li>
+              <li>
+                <button
+                  onClick={() => handleNav('kanya-vivah-registration')}
+                  className="text-rose-300 hover:text-rose-200 font-semibold transition-colors text-left cursor-pointer"
+                >
+                  {language === 'en'
+                    ? 'Apply for Kanya Vivah Assistance'
+                    : 'कन्या विवाह सहायता हेतु आवेदन करें'}
+                </button>
+              </li>
             </ul>
           </div>
 

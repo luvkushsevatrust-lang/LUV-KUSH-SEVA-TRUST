@@ -218,6 +218,33 @@ export const ServicesPage: React.FC = () => {
         </p>
       </div>
 
+      {/* Special Highlight Banner: Kanya Vivah Sahayata */}
+      <div className="bg-gradient-to-r from-rose-900 via-red-800 to-rose-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg border-2 border-amber-400/50 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="space-y-2 text-center md:text-left">
+          <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-400 text-slate-950">
+            {language === 'en' ? 'Special Welfare Scheme' : 'विशेष कल्याणकारी योजना'}
+          </span>
+          <h2 className="text-xl sm:text-2xl font-black text-white">
+            {language === 'en'
+              ? 'Kanya Vivah Assistance Program'
+              : 'कन्या विवाह सहायता योजना'}
+          </h2>
+          <p className="text-xs sm:text-sm text-rose-100 max-w-2xl">
+            {language === 'en'
+              ? 'Support for economically weaker families for daughters’ marriages — ration, household gifts, clothing, and financial assistance.'
+              : 'आर्थिक रूप से कमजोर परिवारों की कन्या के विवाह हेतु राशन सामग्री, घरेलू उपहार/बर्तन, वस्त्र एवं आर्थिक सहयोग के लिए ऑनलाइन आवेदन पत्र भरें।'}
+          </p>
+        </div>
+        <button
+          onClick={() => setCurrentPage('kanya-vivah-registration')}
+          className="px-6 py-3.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-sm rounded-xl shadow-md transition-transform hover:-translate-y-0.5 shrink-0 cursor-pointer"
+        >
+          {language === 'en'
+            ? 'Apply for Kanya Vivah Assistance'
+            : 'कन्या विवाह सहायता हेतु आवेदन करें'}
+        </button>
+      </div>
+
       <div className="space-y-8">
         {CORE_SERVICES_DATA.map((srv, idx) => {
           const title = language === 'en' ? srv.titleEn : srv.titleHi;

@@ -97,6 +97,14 @@ export const HomePage: React.FC = () => {
               </button>
 
               <button
+                onClick={() => setCurrentPage('kanya-vivah-registration')}
+                className="px-6 py-3 bg-gradient-to-r from-rose-600 to-pink-700 hover:from-rose-700 hover:to-pink-800 text-white font-bold text-sm sm:text-base rounded-xl shadow-lg transition-transform hover:-translate-y-0.5 flex items-center gap-2 cursor-pointer border border-rose-300/40"
+              >
+                <Heart className="w-4 h-4 fill-amber-300 text-amber-300" />
+                <span>{language === 'en' ? 'Apply for Kanya Vivah Assistance' : 'कन्या विवाह सहायता हेतु आवेदन करें'}</span>
+              </button>
+
+              <button
                 onClick={() => setCurrentPage('about')}
                 className="px-5 py-3 bg-white/15 hover:bg-white/25 text-white font-bold text-sm sm:text-base rounded-xl transition-colors cursor-pointer"
               >
@@ -315,7 +323,7 @@ export const HomePage: React.FC = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             
             {/* Box 1: Register for Support */}
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-400 transition-all text-center space-y-3">
@@ -419,6 +427,27 @@ export const HomePage: React.FC = () => {
                 className="w-full py-2 bg-indigo-900 hover:bg-indigo-950 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
               >
                 {language === 'en' ? 'Become a Member' : 'सदस्य बनें (₹5,000)'}
+              </button>
+            </div>
+
+            {/* Box 6: Kanya Vivah Sahayata */}
+            <div className="bg-gradient-to-b from-rose-50 to-white p-5 rounded-xl border border-rose-200 shadow-sm hover:border-rose-500 transition-all text-center space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-rose-700 text-amber-300 flex items-center justify-center mx-auto">
+                <Heart className="w-6 h-6 fill-amber-300" />
+              </div>
+              <h3 className="font-bold text-base text-slate-900">
+                {language === 'en' ? 'Kanya Vivah Assistance' : 'कन्या विवाह सहायता'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {language === 'en'
+                  ? 'Apply online for ration, household gifts, clothing, or financial support for underprivileged daughters’ weddings.'
+                  : 'आर्थिक रूप से कमजोर कन्या के विवाह हेतु राशन, उपहार, वस्त्र व आर्थिक सहयोग के लिए ऑनलाइन आवेदन करें।'}
+              </p>
+              <button
+                onClick={() => setCurrentPage('kanya-vivah-registration')}
+                className="w-full py-2 px-2 bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+              >
+                {language === 'en' ? 'Apply for Kanya Vivah Assistance' : 'कन्या विवाह सहायता हेतु आवेदन करें'}
               </button>
             </div>
 

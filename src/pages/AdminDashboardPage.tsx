@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import { CareerAdminPanel } from '../components/CareerAdminPanel';
 import { MembershipAdminPanel } from '../components/MembershipAdminPanel';
+import { KanyaVivahAdminPanel } from '../components/KanyaVivahAdminPanel';
 import {
   ApplicationStatus,
   ServiceCategory,
@@ -126,7 +127,7 @@ export const AdminDashboardPage: React.FC = () => {
   } = useTrust();
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'applications' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
+    'overview' | 'applications' | 'kanya_vivah' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
   >('overview');
 
   const [copiedSql, setCopiedSql] = useState(false);
@@ -1162,6 +1163,14 @@ export const AdminDashboardPage: React.FC = () => {
           { id: 'overview', label: t.admin.tabOverview, icon: Shield },
           { id: 'id_cards', label: t.admin.tabIdCards, count: totalIdCards, pending: pendingIdCards, icon: CreditCard, highlight: true },
           { id: 'applications', label: t.admin.tabApplications, count: totalApps, pending: pendingApps, icon: Users },
+          {
+            id: 'kanya_vivah',
+            label: language === 'en' ? 'Kanya Vivah Aid' : 'कन्या विवाह सहायता',
+            count: applications.filter((a) => a.serviceCategory === 'kanya_vivah').length,
+            pending: applications.filter((a) => a.serviceCategory === 'kanya_vivah' && a.status === 'Pending').length,
+            icon: Heart,
+            highlight: true,
+          },
           { id: 'careers', label: language === 'en' ? 'Careers & Jobs' : 'करियर एवं भर्ती', count: jobApplications.length, pending: jobApplications.filter((j) => j.status === 'Pending').length, icon: Briefcase, isCareer: true },
           { id: 'students', label: t.admin.tabStudents, count: totalStudents, pending: pendingStudents, icon: GraduationCap },
           { id: 'volunteers', label: t.admin.tabVolunteers, count: totalVolunteers, pending: pendingVolunteers, icon: UserCheck },
@@ -1831,6 +1840,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <option value="widow">{language === 'en' ? 'Widow Support' : 'विधवा आश्रम / संबल'}</option>
                 <option value="education">{language === 'en' ? 'Free Education' : 'निःशुल्क शिक्षा'}</option>
                 <option value="medical">{language === 'en' ? 'Free Medical' : 'निःशुल्क चिकित्सा'}</option>
+                <option value="kanya_vivah">{language === 'en' ? 'Kanya Vivah Assistance' : 'कन्या विवाह सहायता'}</option>
               </select>
             </div>
             <div>
@@ -4598,6 +4608,11 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 11: TRUST MEMBERSHIPS & AUDIT */}
       {activeTab === 'memberships' && (
         <MembershipAdminPanel />
+      )}
+
+      {/* TAB 12: KANYA VIVAH SAHAYATA APPLICATIONS */}
+      {activeTab === 'kanya_vivah' && (
+        <KanyaVivahAdminPanel />
       )}
 
       {/* ========================================================

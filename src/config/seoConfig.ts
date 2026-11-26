@@ -190,6 +190,18 @@ export const PAGE_SEO_CONFIG: Record<string, PageSEO> = {
       'free medical aid Rajgir, health camp NGO Nalanda Bihar, Luv Kush Seva Trust medical',
     ogType: 'website',
   },
+  'kanya-vivah-registration': {
+    path: '/kanya-vivah-registration',
+    title: 'Kanya Vivah Assistance Application | Luv Kush Seva Trust Rajgir',
+    titleHi: 'कन्या विवाह सहायता हेतु आवेदन पत्र | लव कुश सेवा ट्रस्ट, राजगीर',
+    description:
+      'Apply online for Kanya Vivah Sahayata (ration, household gifts, clothing & financial wedding support) from Luv Kush Seva Trust, Rajgir, Nalanda, Bihar.',
+    descriptionHi:
+      'लव कुश सेवा ट्रस्ट, राजगीर (नालंदा, बिहार) द्वारा आर्थिक रूप से कमजोर कन्या के विवाह में राशन, उपहार, वस्त्र एवं आर्थिक सहयोग हेतु ऑनलाइन आवेदन करें।',
+    keywords:
+      'Kanya Vivah Sahayata Rajgir, कन्या विवाह सहायता आवेदन बिहार, marriage assistance NGO Nalanda, Luv Kush Seva Trust Kanya Vivah',
+    ogType: 'website',
+  },
   careers: {
     path: '/careers',
     title: 'Careers & Seva Roles | Luv Kush Seva Trust – Rajgir, Bihar',

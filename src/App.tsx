@@ -27,6 +27,7 @@ import { CareerPage } from './pages/CareerPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { TermsPage } from './pages/TermsPage';
 import { MembershipPage } from './pages/MembershipPage';
+import { KanyaVivahPage } from './pages/KanyaVivahPage';
 import { BG_THEMES } from './data/bgThemeConfig';
 
 const AppContent: React.FC = () => {
@@ -67,6 +68,9 @@ const AppContent: React.FC = () => {
         return <ServiceRegistrationPage initialCategory="education" />;
       case 'medical-registration':
         return <ServiceRegistrationPage initialCategory="medical" />;
+      case 'kanya-vivah-registration':
+      case 'kanya-vivah':
+        return <KanyaVivahPage />;
       case 'volunteer-registration':
         return <VolunteerRegistrationPage />;
       case 'donation':
