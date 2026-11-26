@@ -521,23 +521,37 @@ export const AdminDashboardPage: React.FC = () => {
     setIsReconciling(true);
     try {
       const res = await fetch('/api/health');
-      if (res.ok) {
-        setActionToast({
-          message:
-            language === 'en'
-              ? '✓ Razorpay Payment Gateway reconciled & operational!'
-              : '✓ रेजरपे गेटवे एवं डेटाबेस रिकॉर्ड्स रीकॉन्साइल व ऑनलाइन हैं!',
-          type: 'success',
-        });
-      } else {
-        setActionToast({
-          message: language === 'en' ? 'Gateway status checked.' : 'गेटवे स्थिति जांची गई।',
-          type: 'info',
-        });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        const health = await res.json().catch(() => null);
+        if (health?.status === 'ok' && health?.razorpayConfigured) {
+          setActionToast({
+            message:
+              language === 'en'
+                ? '✓ Razorpay Payment Gateway reconciled & operational!'
+                : '✓ रेजरपे गेटवे एवं डेटाबेस रिकॉर्ड्स रीकॉन्साइल व ऑनलाइन हैं!',
+            type: 'success',
+          });
+          return;
+        }
       }
+      const conn = await SupabaseService.testConnection();
+      setActionToast({
+        message: conn.success
+          ? language === 'en'
+            ? '✓ Cloud database & payment services reachable.'
+            : '✓ क्लाउड डेटाबेस एवं पेमेंट सेवाएँ ऑनलाइन हैं।'
+          : language === 'en'
+            ? `Gateway check failed: ${conn.message}`
+            : `गेटवे जांच असफल: ${conn.message}`,
+        type: conn.success ? 'success' : 'info',
+      });
     } catch {
       setActionToast({
-        message: language === 'en' ? 'Reconciliation completed.' : 'रीकॉन्सिलेशन प्रक्रिया पूर्ण हुई।',
+        message:
+          language === 'en'
+            ? 'Unable to reach payment gateway right now.'
+            : 'अभी पेमेंट गेटवे से संपर्क नहीं हो पा रहा है।',
         type: 'info',
       });
     } finally {

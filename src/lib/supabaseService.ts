@@ -644,6 +644,17 @@ function sanitizeFilterToken(val: string): string {
   return val.replace(/[,()*'";\\]/g, '').trim();
 }
 
+// Verify that an /api/* response is genuine JSON (prevents static SPA HTML rewrites from returning false ok)
+async function parseJsonApiResponse(res: Response): Promise<any | null> {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.ok || !ct.includes('application/json')) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 // Helper to safely execute Supabase calls without breaking offline / unconfigured apps
 async function safeQuery<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
@@ -1189,7 +1200,8 @@ export const SupabaseService = {
             },
             body: JSON.stringify(d),
           });
-          if (apiRes.ok) return true;
+          const payload = await parseJsonApiResponse(apiRes);
+          if (payload?.success) return true;
         } catch {
           // fall through to Supabase Auth client
         }
@@ -1244,7 +1256,8 @@ export const SupabaseService = {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` },
           });
-          if (apiRes.ok) return true;
+          const payload = await parseJsonApiResponse(apiRes);
+          if (payload?.success) return true;
         } catch {
           // fall through
         }
@@ -1323,7 +1336,8 @@ export const SupabaseService = {
               adminName: order.adminApprovedBy || 'Admin',
             }),
           });
-          if (apiRes.ok) return true;
+          const patchPayload = await parseJsonApiResponse(apiRes);
+          if (patchPayload?.success) return true;
         } catch {
           // fall through
         }
@@ -1344,7 +1358,8 @@ export const SupabaseService = {
             serviceCategory: order.serviceCategory,
           }),
         });
-        if (regRes.ok) return true;
+        const regPayload = await parseJsonApiResponse(regRes);
+        if (regPayload?.success) return true;
       } catch {
         // fall through
       }
@@ -1393,7 +1408,8 @@ export const SupabaseService = {
               adminName,
             }),
           });
-          if (apiRes.ok) return true;
+          const payload = await parseJsonApiResponse(apiRes);
+          if (payload?.success) return true;
         } catch {
           // fall through
         }

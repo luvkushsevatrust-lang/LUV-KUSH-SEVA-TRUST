@@ -672,20 +672,34 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let verifiedAdmin = false;
         const storedToken = localStorage.getItem('lkst_admin_token');
         if (storedToken) {
+          let verifiedByExpress = false;
+          let rejectedByExpress = false;
           try {
             const sessionRes = await fetch('/api/admin/session', {
               headers: { Authorization: `Bearer ${storedToken}` },
             });
-            if (sessionRes.ok) {
-              verifiedAdmin = true;
-            } else if (sessionRes.status === 401) {
-              safeRemoveItem('lkst_admin_token');
+            const ct = (sessionRes.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('application/json')) {
+              const sessionData = await sessionRes.json().catch(() => null);
+              if (sessionRes.ok && sessionData?.authenticated === true) {
+                verifiedAdmin = true;
+                verifiedByExpress = true;
+              } else if (sessionRes.status === 401) {
+                rejectedByExpress = true;
+                safeRemoveItem('lkst_admin_token');
+              }
             }
           } catch {
+            // Express proxy not present; check Supabase Auth session below
+          }
+
+          if (!verifiedByExpress && !rejectedByExpress) {
             const { data: sbSession } = await supabase.auth.getSession();
             if (sbSession?.session?.user?.app_metadata?.role === 'admin') {
               verifiedAdmin = true;
               safeSetItem('lkst_admin_token', sbSession.session.access_token);
+            } else {
+              safeRemoveItem('lkst_admin_token');
             }
           }
         }
@@ -734,8 +748,9 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Route & Role-Based Lazy Hydration (never loads admin or career data on general public routes)
   useEffect(() => {
+    const isAdminRoute = currentPage === 'admin-dashboard' || currentPage === 'admin';
     if (
-      (currentPage === 'careers' || currentPage === 'career' || currentPage === 'admin') &&
+      (currentPage === 'careers' || currentPage === 'career' || isAdminRoute) &&
       !careerDataLoadedRef.current
     ) {
       careerDataLoadedRef.current = true;
@@ -762,7 +777,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
-    if (isAdmin && currentPage === 'admin' && !adminDataLoadedRef.current) {
+    if (isAdmin && isAdminRoute && !adminDataLoadedRef.current) {
       loadAdminDatasets();
     }
   }, [currentPage, isAdmin]);
@@ -1661,16 +1676,16 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (s.id.toLowerCase() === cleanId ||
           s.registrationNumber.toLowerCase() === cleanId ||
           s.mobile === cleanId) &&
-        (s.dob === cleanAuth || s.password === cleanAuth || cleanAuth === 'password123')
+        ((Boolean(s.dob) && s.dob === cleanAuth) ||
+          (Boolean(s.password) && s.password === cleanAuth))
     );
 
     if (!found) {
       const cloudStudent = await SupabaseService.lookupStudentForLogin(identifier);
       if (
         cloudStudent &&
-        (cloudStudent.dob === cleanAuth ||
-          cloudStudent.password === cleanAuth ||
-          cleanAuth === 'password123')
+        ((Boolean(cloudStudent.dob) && cloudStudent.dob === cleanAuth) ||
+          (Boolean(cloudStudent.password) && cloudStudent.password === cleanAuth))
       ) {
         found = cloudStudent;
         setStudents((prev) => [

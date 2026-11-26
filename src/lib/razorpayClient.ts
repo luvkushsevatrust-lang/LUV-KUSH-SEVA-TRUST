@@ -119,7 +119,8 @@ export async function createRazorpayOrder(
       body: JSON.stringify(params),
     });
 
-    if (localRes.ok) {
+    const localContentType = (localRes.headers.get('content-type') || '').toLowerCase();
+    if (localRes.ok && localContentType.includes('application/json')) {
       const data = await localRes.json();
       if (data?.success && isValidRazorpayOrderId(data.orderId)) {
         const resolvedKey = data.keyId || (import.meta.env.VITE_RAZORPAY_KEY_ID as string) || '';
@@ -136,7 +137,7 @@ export async function createRazorpayOrder(
       if (data?.error) {
         lastErrorMsg = data.error;
       }
-    } else {
+    } else if (!localRes.ok && localContentType.includes('application/json')) {
       const errData = await localRes.json().catch(() => null);
       if (errData?.error) {
         lastErrorMsg = errData.error;
@@ -227,7 +228,8 @@ export async function verifyRazorpayPayment(
       body: JSON.stringify(params),
     });
 
-    if (localRes.ok) {
+    const localVerifyCt = (localRes.headers.get('content-type') || '').toLowerCase();
+    if (localRes.ok && localVerifyCt.includes('application/json')) {
       const data = await localRes.json();
       if (data?.success && data?.verified && data?.receiptNumber) {
         return {
@@ -243,7 +245,12 @@ export async function verifyRazorpayPayment(
       if (data?.error) {
         localFailureMsg = data.error;
       }
-    } else if (localRes.status !== 404 && localRes.status !== 405) {
+    } else if (
+      !localRes.ok &&
+      localRes.status !== 404 &&
+      localRes.status !== 405 &&
+      localVerifyCt.includes('application/json')
+    ) {
       const errData = await localRes.json().catch(() => null);
       localFailureMsg = errData?.error || `Verification rejected with status ${localRes.status}.`;
       throw new Error(localFailureMsg);
@@ -325,6 +332,7 @@ export async function openRazorpayCheckout(options: {
   try {
     const scriptLoaded = await loadRazorpayScript();
     if (!scriptLoaded || !window.Razorpay) {
+      activeCheckoutLock = false;
       const err = new Error(
         'Razorpay Payment Gateway load failed. Please check internet connection or disable ad-blockers.'
       );
@@ -361,6 +369,7 @@ export async function openRazorpayCheckout(options: {
         },
       });
     } catch (orderErr: any) {
+      activeCheckoutLock = false;
       if (options.onFailure) {
         options.onFailure(orderErr);
       }

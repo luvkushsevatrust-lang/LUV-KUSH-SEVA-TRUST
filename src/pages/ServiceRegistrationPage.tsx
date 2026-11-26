@@ -237,11 +237,15 @@ export const ServiceRegistrationPage: React.FC<ServiceRegistrationPageProps> = (
           onFailure: (err) => {
             setIsProcessingPayment(false);
             setErrorMsg(
-              err.message ||
+              err?.description ||
+                err?.message ||
                 (language === 'en'
                   ? 'Payment could not be completed. Please try again.'
                   : '₹200 पंजीकरण शुल्क का भुगतान पूरा नहीं हो सका। कृपया पुनः प्रयास करें।')
             );
+          },
+          onDismiss: () => {
+            setIsProcessingPayment(false);
           },
         });
       } catch (err: any) {

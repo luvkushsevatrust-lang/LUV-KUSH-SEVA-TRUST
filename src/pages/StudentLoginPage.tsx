@@ -105,21 +105,19 @@ export const StudentLoginPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3 bg-blue-900 hover:bg-blue-950 text-white font-bold text-sm rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isLoggingIn}
+              className="w-full py-3 bg-blue-900 hover:bg-blue-950 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>{t.student.loginBtn}</span>
+              <span>
+                {isLoggingIn
+                  ? language === 'en'
+                    ? 'Signing in...'
+                    : 'लॉगिन हो रहा है...'
+                  : t.student.loginBtn}
+              </span>
             </button>
           </form>
-
-          {/* Quick Demo Helper */}
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs text-slate-600">
-            <span className="font-bold text-slate-800 block mb-1">
-              {language === 'en' ? 'Demo Credentials:' : 'डेमो विवरण:'}
-            </span>
-            <div>{t.student.regNumberLabel}: <strong className="font-mono text-blue-900">LKST-REG-9801</strong></div>
-            <div>{language === 'en' ? 'Date of Birth:' : 'जन्म तिथि:'} <strong className="font-mono text-blue-900">2010-06-15</strong> ({language === 'en' ? 'Password:' : 'पासवर्ड:'} <strong className="font-mono text-blue-900">password123</strong>)</div>
-          </div>
 
           <div className="pt-2 text-center text-xs text-slate-500 border-t border-slate-100 flex flex-col gap-2">
             <span>{language === 'en' ? 'Are you a new student?' : 'नए विद्यार्थी हैं?'}</span>
