@@ -72,7 +72,7 @@ export const IdCardPortalPage: React.FC = () => {
     }
   };
 
-  const isActive = Boolean(foundCard && foundCard.status === 'Active');
+  const isActive = Boolean(foundCard && (foundCard.status === 'Active' || foundCard.status === 'Approved'));
   const isApproved = isActive;
 
   const categoryTitle =
@@ -247,11 +247,21 @@ export const IdCardPortalPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-500 block">{t.idCard.issueDateLabel}:</span>
-                    <span className="text-slate-800 font-medium">{foundCard.issueDate}</span>
+                    {isApproved && foundCard.issueDate ? (
+                      <span className="text-slate-800 font-medium font-mono">{foundCard.issueDate}</span>
+                    ) : (
+                      <span className="text-amber-700 font-semibold">
+                        {language === 'en' ? 'After Approval' : 'स्वीकृति के बाद जारी'}
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-slate-500 block">{t.idCard.validTillLabel}:</span>
-                    <strong className="text-emerald-700">{foundCard.validTill}</strong>
+                    {isApproved && foundCard.validTill ? (
+                      <strong className="text-emerald-700">{foundCard.validTill}</strong>
+                    ) : (
+                      <span className="text-slate-400 font-medium">—</span>
+                    )}
                   </div>
                   <div className="col-span-2 pt-1 border-t border-slate-200 text-slate-600">
                     <span className="text-slate-500 block">{t.idCard.addressLabel}:</span>

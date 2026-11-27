@@ -257,7 +257,17 @@ export const StudentDashboardPage: React.FC = () => {
                         </div>
 
                         <div className="bg-slate-50 px-3 py-1 border-t border-slate-200 flex items-center justify-between text-[7.5px] text-slate-600">
-                          <span>{t.idCard.validTillLabel}: <strong className="text-emerald-700">{studentCard.validTill}</strong></span>
+                          {(studentCard.status === 'Active' || studentCard.status === 'Approved') && studentCard.issueDate ? (
+                            <span>
+                              {t.idCard.issueDateLabel}: <strong className="text-slate-800 font-mono">{studentCard.issueDate}</strong>
+                              <span className="mx-1 text-slate-300">•</span>
+                              {t.idCard.validTillLabel}: <strong className="text-emerald-700">{studentCard.validTill}</strong>
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-bold">
+                              {language === 'en' ? 'Issue Date: After approval' : 'जारी तिथि: स्वीकृति के बाद जारी'}
+                            </span>
+                          )}
                           <span className="font-serif italic font-bold text-blue-950">
                             {language === 'en' ? 'Satyendra Kumar (Chairperson)' : 'सत्येन्द्र कुमार (अध्यक्ष)'}
                           </span>

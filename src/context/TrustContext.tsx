@@ -1130,6 +1130,41 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     SupabaseService.deleteApplication(id);
   };
 
+  const getTodayLocalIsoDate = (): string => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const isApprovedIdStatus = (status?: IdCardStatus | string): boolean =>
+    status === 'Active' || status === 'Approved';
+
+  const computeValidityFromIssueDate = (
+    baseDateStr: string,
+    category: IdCardCategory | string,
+    validityYears: number
+  ): string => {
+    if (category === 'orphanage' || category === 'old_age' || category === 'membership') {
+      return 'आजीवन (Lifetime)';
+    }
+    const base = new Date(`${baseDateStr}T00:00:00`);
+    if (Number.isNaN(base.getTime())) {
+      const fallback = new Date();
+      fallback.setFullYear(fallback.getFullYear() + validityYears);
+      const y = fallback.getFullYear();
+      const m = String(fallback.getMonth() + 1).padStart(2, '0');
+      const d = String(fallback.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    base.setFullYear(base.getFullYear() + validityYears);
+    const y = base.getFullYear();
+    const m = String(base.getMonth() + 1).padStart(2, '0');
+    const d = String(base.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   /**
    * Helper to generate and persist an authentic ID Card for any application, student, or volunteer
    */
@@ -1138,7 +1173,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     record: any,
     customStatus: IdCardStatus = 'Active'
   ): IdCard => {
-    // If an ID card already exists for this record, return it immediately to prevent duplicate cards/keys
+    // If an ID card already exists for this record, activate & stamp issue date if newly approved
     const existing = idCards.find(
       (c) =>
         (record.id && c.sourceId === record.id) ||
@@ -1146,20 +1181,25 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (record.id && c.registrationNumber === record.id)
     );
     if (existing) {
+      if (isApprovedIdStatus(customStatus) && (!isApprovedIdStatus(existing.status) || !existing.issueDate)) {
+        updateIdCard(existing.id, { status: customStatus });
+      }
       return existing;
     }
 
     const newCardNumber = generateNextCardNumber();
     const verifCode = `LKST-VRF-${Math.floor(10000 + Math.random() * 90000)}`;
-    const issueDateStr = new Date().toISOString().split('T')[0];
     const validityYears = settings.idCardConfig?.validityYears || 3;
-    const expiryDate = new Date();
-    expiryDate.setFullYear(expiryDate.getFullYear() + validityYears);
-    const validTillStr =
+    const approvedNow = isApprovedIdStatus(customStatus);
+    const issueDateStr = approvedNow ? getTodayLocalIsoDate() : '';
+    const isLifetimeCategory =
       type === 'application' &&
-      (record.serviceCategory === 'orphanage' || record.serviceCategory === 'old_age')
+      (record.serviceCategory === 'orphanage' || record.serviceCategory === 'old_age');
+    const validTillStr = approvedNow
+      ? isLifetimeCategory
         ? 'आजीवन (Lifetime)'
-        : expiryDate.toISOString().split('T')[0];
+        : computeValidityFromIssueDate(issueDateStr, record.serviceCategory || type, validityYears)
+      : '';
 
     let category: IdCardCategory = 'beneficiary';
     let categoryLabelHi = 'न्यास लाभार्थी पहचान पत्र';
@@ -1374,9 +1414,21 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addIdCard = (data: Omit<IdCard, 'id' | 'createdAt'>): IdCard => {
     const uniqueCardId = `LKST-IDC-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const approvedNow = isApprovedIdStatus(data.status);
+    const issueDate = approvedNow ? data.issueDate || getTodayLocalIsoDate() : '';
+    const validTill = approvedNow
+      ? data.validTill ||
+        computeValidityFromIssueDate(
+          issueDate,
+          data.category,
+          settings.idCardConfig?.validityYears || 3
+        )
+      : '';
     const newCard: IdCard = {
       ...data,
       id: uniqueCardId,
+      issueDate,
+      validTill,
       createdAt: new Date().toISOString(),
     };
     setIdCards((prev) => [newCard, ...prev.filter((c) => c.id !== uniqueCardId)]);
@@ -1388,7 +1440,40 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIdCards((prev) =>
       prev.map((card) => {
         if (card.id === id) {
-          const updated = { ...card, ...data, updatedAt: new Date().toISOString() };
+          const prevApproved = isApprovedIdStatus(card.status);
+          const nextStatus = data.status ?? card.status;
+          const nextApproved = isApprovedIdStatus(nextStatus);
+          const validityYears = settings.idCardConfig?.validityYears || 3;
+
+          let nextIssueDate = data.issueDate !== undefined ? data.issueDate : card.issueDate;
+          let nextValidTill = data.validTill !== undefined ? data.validTill : card.validTill;
+
+          // When newly approved/activated (or missing an issue date while approved), stamp approval date!
+          if (nextApproved && (!prevApproved || !nextIssueDate)) {
+            const approvedDate = data.issueDate || getTodayLocalIsoDate();
+            nextIssueDate = approvedDate;
+            const isLifetime =
+              (card.validTill && (card.validTill.includes('Lifetime') || card.validTill.includes('आजीवन'))) ||
+              card.category === 'orphanage' ||
+              card.category === 'old_age' ||
+              card.category === 'membership';
+            if (isLifetime) {
+              nextValidTill = 'आजीवन (Lifetime)';
+            } else if (!data.validTill || !prevApproved) {
+              nextValidTill = computeValidityFromIssueDate(approvedDate, card.category, validityYears);
+            }
+          } else if (nextStatus === 'Pending' || nextStatus === 'Rejected') {
+            nextIssueDate = '';
+            nextValidTill = '';
+          }
+
+          const updated: IdCard = {
+            ...card,
+            ...data,
+            issueDate: nextIssueDate,
+            validTill: nextValidTill,
+            updatedAt: new Date().toISOString(),
+          };
           SupabaseService.saveIdCard(updated);
           return updated;
         }
@@ -1446,7 +1531,28 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIdCards((prev) =>
       prev.map((card) => {
         if (card.sourceType === 'volunteer' && (card.sourceId === id || card.registrationNumber === id)) {
-          const updatedCard = {
+          const prevApproved = isApprovedIdStatus(card.status);
+          const nextStatus: IdCardStatus =
+            data.status === 'Active' || data.status === 'Approved'
+              ? 'Active'
+              : data.status === 'Pending'
+              ? 'Pending'
+              : card.status;
+          const nextApproved = isApprovedIdStatus(nextStatus);
+          const validityYears = settings.idCardConfig?.validityYears || 3;
+
+          let nextIssueDate = card.issueDate;
+          let nextValidTill = card.validTill;
+
+          if (nextApproved && (!prevApproved || !nextIssueDate)) {
+            nextIssueDate = getTodayLocalIsoDate();
+            nextValidTill = computeValidityFromIssueDate(nextIssueDate, card.category, validityYears);
+          } else if (nextStatus === 'Pending') {
+            nextIssueDate = '';
+            nextValidTill = '';
+          }
+
+          const updatedCard: IdCard = {
             ...card,
             fullName: data.name ?? card.fullName,
             mobile: data.mobile ?? card.mobile,
@@ -1456,7 +1562,9 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             roleOrClass: data.occupation ? `${data.occupation} (सेवादार)` : card.roleOrClass,
             photoUrl: data.photoUrl ?? card.photoUrl,
             aadhaarNumber: data.aadhaarNumber ?? card.aadhaarNumber,
-            status: data.status === 'Active' || data.status === 'Approved' ? 'Active' : (data.status === 'Pending' ? 'Pending' : card.status),
+            status: nextStatus,
+            issueDate: nextIssueDate,
+            validTill: nextValidTill,
             updatedAt: new Date().toISOString(),
           };
           SupabaseService.saveIdCard(updatedCard);

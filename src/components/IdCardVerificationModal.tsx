@@ -104,11 +104,21 @@ export const IdCardVerificationModal: React.FC<IdCardVerificationModalProps> = (
             </div>
             <div>
               <span className="text-slate-500 block">{t.idCard.issueDateLabel}:</span>
-              <span className="font-medium text-slate-800">{card.issueDate}</span>
+              {isApproved && card.issueDate ? (
+                <span className="font-medium font-mono text-slate-800">{card.issueDate}</span>
+              ) : (
+                <span className="font-semibold text-amber-700">
+                  {language === 'en' ? 'Pending Approval' : 'स्वीकृति के बाद जारी'}
+                </span>
+              )}
             </div>
             <div>
               <span className="text-slate-500 block">{t.idCard.validTillLabel}:</span>
-              <strong className="text-emerald-700">{card.validTill}</strong>
+              {isApproved && card.validTill ? (
+                <strong className="text-emerald-700">{card.validTill}</strong>
+              ) : (
+                <span className="text-slate-400 font-medium">—</span>
+              )}
             </div>
           </div>
 

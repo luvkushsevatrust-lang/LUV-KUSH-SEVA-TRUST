@@ -61,7 +61,7 @@ export const PrintableIdCard: React.FC<PrintableIdCardProps> = ({ card, onClose 
       ? categoryCfg?.titleEn || card.categoryLabelEn || card.categoryLabelHi
       : categoryCfg?.titleHi || card.categoryLabelHi;
 
-  const isActive = card.status === 'Active';
+  const isActive = card.status === 'Active' || card.status === 'Approved';
   const isApproved = isActive;
 
   const handlePrint = async () => {
@@ -633,11 +633,19 @@ export const PrintableIdCard: React.FC<PrintableIdCardProps> = ({ card, onClose 
 
                 {/* Front Footer: Issue Date, Validity & Authorized Seal */}
                 <div className="bg-slate-50 px-2.5 py-0.5 border-t border-slate-200 flex items-center justify-between text-[7px] text-slate-600 relative z-10">
-                  <div>
-                    <span>{t.idCard.issueDateLabel}: <strong>{card.issueDate}</strong></span>
-                    <span className="mx-1 text-slate-300">•</span>
-                    <span>{t.idCard.validTillLabel}: <strong className="text-emerald-700">{card.validTill}</strong></span>
-                  </div>
+                  {isActive && card.issueDate ? (
+                    <div>
+                      <span>{t.idCard.issueDateLabel}: <strong>{card.issueDate}</strong></span>
+                      <span className="mx-1 text-slate-300">•</span>
+                      <span>{t.idCard.validTillLabel}: <strong className="text-emerald-700">{card.validTill}</strong></span>
+                    </div>
+                  ) : (
+                    <div className="text-amber-700 font-bold">
+                      {language === 'en'
+                        ? 'Issue Date: Shown after approval'
+                        : 'जारी तिथि: स्वीकृति के बाद जारी होगा'}
+                    </div>
+                  )}
 
                   {/* Signatory */}
                   <div className="text-right">

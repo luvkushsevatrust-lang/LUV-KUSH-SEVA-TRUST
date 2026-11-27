@@ -579,20 +579,35 @@ export async function renderIdCardSideToCanvas(
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(0, footerY, WIDTH, 2);
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#475569';
-    ctx.font = '600 16px sans-serif';
-    ctx.fillText(`${language === 'en' ? 'Issue Date' : 'जारी तिथि'}: `, 35, footerY + 38);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText(card.issueDate, 125, footerY + 38);
+    const isCardApproved =
+      (card.status === 'Active' || card.status === 'Approved') && Boolean(card.issueDate);
 
-    ctx.fillStyle = '#475569';
-    ctx.font = '600 16px sans-serif';
-    ctx.fillText(` •  ${language === 'en' ? 'Valid Till' : 'वैधता'}: `, 245, footerY + 38);
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText(card.validTill, 355, footerY + 38);
+    ctx.textAlign = 'left';
+    if (isCardApproved) {
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 16px sans-serif';
+      ctx.fillText(`${language === 'en' ? 'Issue Date' : 'जारी तिथि'}: `, 35, footerY + 38);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(card.issueDate, 125, footerY + 38);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 16px sans-serif';
+      ctx.fillText(` •  ${language === 'en' ? 'Valid Till' : 'वैधता'}: `, 245, footerY + 38);
+      ctx.fillStyle = '#047857';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(card.validTill, 355, footerY + 38);
+    } else {
+      ctx.fillStyle = '#b45309';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText(
+        language === 'en'
+          ? 'Issue Date: Shown after approval'
+          : 'जारी तिथि: स्वीकृति के बाद जारी होगा',
+        35,
+        footerY + 38
+      );
+    }
 
     // Signature Right
     ctx.textAlign = 'right';
@@ -1722,8 +1737,9 @@ export async function printReceiptDirect(
  * for direct high-resolution PDF / PNG / Print generation.
  */
 export function buildMemberIdCard(member: MembershipApplication): IdCard {
-  const issueIso = member.paidAt || member.createdAt || new Date().toISOString();
-  const issueDate = issueIso.includes('T') ? issueIso.split('T')[0] : issueIso.slice(0, 10);
+  const isConfirmed = member.status === 'Confirmed';
+  const issueIso = member.auditedAt || member.paidAt || member.createdAt || new Date().toISOString();
+  const formattedIssueDate = issueIso.includes('T') ? issueIso.split('T')[0] : issueIso.slice(0, 10);
   const cardNum = member.membershipNumber || member.receiptNumber || `LKST-MEM-${member.id.slice(-6).toUpperCase()}`;
 
   const genderNorm: 'Male' | 'Female' | 'Other' =
@@ -1754,9 +1770,9 @@ export function buildMemberIdCard(member: MembershipApplication): IdCard {
     categoryLabelEn: 'LIFE MEMBER IDENTITY CARD',
     cardType: 'LIFE MEMBER',
     roleOrClass: member.membershipType || 'Life Member (आजीवन सदस्य)',
-    status: member.status === 'Suspended' ? 'Suspended' : 'Active',
-    issueDate,
-    validTill: 'आजीवन (Lifetime)',
+    status: member.status === 'Suspended' ? 'Suspended' : isConfirmed ? 'Active' : 'Pending',
+    issueDate: isConfirmed ? formattedIssueDate : '',
+    validTill: isConfirmed ? 'आजीवन (Lifetime)' : '',
     verificationCode:
       member.razorpayPaymentId || member.receiptNumber || member.membershipNumber || member.id,
     createdAt: member.createdAt || issueIso,

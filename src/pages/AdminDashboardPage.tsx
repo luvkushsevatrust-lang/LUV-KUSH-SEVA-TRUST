@@ -1685,7 +1685,22 @@ export const AdminDashboardPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-3 font-mono text-slate-600">{card.registrationNumber}</td>
                         <td className="py-3 px-3 font-mono">{card.mobile}</td>
-                        <td className="py-3 px-3 font-medium text-slate-700">{card.validTill}</td>
+                        <td className="py-3 px-3 font-medium text-slate-700">
+                          {isCardActive && card.issueDate ? (
+                            <div className="leading-tight">
+                              <span className="block text-[10px] text-slate-500 font-mono">
+                                {language === 'en' ? 'Issued:' : 'जारी:'} <strong className="text-slate-800">{card.issueDate}</strong>
+                              </span>
+                              <span className="block text-[10px] text-emerald-700 font-semibold">
+                                {language === 'en' ? 'Valid:' : 'वैध:'} {card.validTill}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-amber-700 font-bold">
+                              {language === 'en' ? 'After Approval' : 'स्वीकृति के बाद जारी'}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 px-3">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -4725,6 +4740,23 @@ export const AdminDashboardPage: React.FC = () => {
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
+                  {language === 'en' ? 'Issue Date (auto-set on approval)' : 'जारी तिथि (स्वीकृति पर स्वतः सेट)'}
+                </label>
+                <input
+                  type="date"
+                  value={selectedCardForEdit.issueDate || ''}
+                  onChange={(e) =>
+                    setSelectedCardForEdit({
+                      ...selectedCardForEdit,
+                      issueDate: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 border rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
                   {language === 'en' ? 'Valid Till' : 'वैधता तिथि'}
                 </label>
                 <input
@@ -4770,6 +4802,7 @@ export const AdminDashboardPage: React.FC = () => {
                 onClick={() => {
                   updateIdCard(selectedCardForEdit.id, {
                     status: selectedCardForEdit.status,
+                    issueDate: selectedCardForEdit.issueDate,
                     validTill: selectedCardForEdit.validTill,
                     roleOrClass: selectedCardForEdit.roleOrClass,
                   });
