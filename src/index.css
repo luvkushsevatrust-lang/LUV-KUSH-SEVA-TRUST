@@ -58,6 +58,41 @@
     border: 1px solid #cbd5e1 !important;
     margin: 6mm auto !important;
   }
+  .print-receipt-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+  .print-receipt-dialog {
+    position: static !important;
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 162mm !important;
+    border-radius: 0 !important;
+  }
+  .print-receipt-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .print-receipt-sheet {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    width: 100% !important;
+    max-width: 160mm !important;
+    margin: 4mm auto !important;
+  }
   @page {
     size: A4 portrait;
     margin: 8mm 10mm;

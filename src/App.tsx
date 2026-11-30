@@ -33,6 +33,7 @@ import { BG_THEMES } from './data/bgThemeConfig';
 const AppContent: React.FC = () => {
   const {
     currentPage,
+    activeReceipt,
     activeIdCard,
     setActiveIdCard,
     verifyModalCard,
@@ -138,7 +139,7 @@ const AppContent: React.FC = () => {
       </div>
 
       {/* Main Dynamic View */}
-      <main className={`flex-1 ${activeIdCard ? 'no-print' : ''}`}>
+      <main className={`flex-1 ${activeIdCard || activeReceipt ? 'no-print' : ''}`}>
         {renderCurrentPage()}
       </main>
 

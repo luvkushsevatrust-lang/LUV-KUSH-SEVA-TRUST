@@ -28,7 +28,7 @@ export const PrintableReceipt: React.FC = () => {
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isDownloadingImage, setIsDownloadingImage] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
-  const [isCompact, setIsCompact] = useState(true);
+  const [isCompact, setIsCompact] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export const PrintableReceipt: React.FC = () => {
   const isDonation = type === 'donation';
   const isMembership = type === 'membership';
   const isApproved = isDonation
-    ? data?.status === 'Approved'
+    ? (data?.status === 'Approved' || (!data?.status && Boolean(data?.isVerified)))
     : isMembership
     ? (data?.paymentStatus === 'Paid' || data?.status === 'Confirmed')
     : (data?.status === 'Approved' || data?.status === 'Active');
@@ -60,11 +60,15 @@ export const PrintableReceipt: React.FC = () => {
     }
     setIsPrinting(true);
     try {
-      await printReceiptDirect(activeReceipt, settings, language, receiptRef.current);
+      const result = await printReceiptDirect(activeReceipt, settings, language, receiptRef.current);
       setActionToast(
-        language === 'en'
-          ? 'Print file prepared & PDF downloaded successfully! You can print directly.'
-          : 'प्रिंट फाइल तैयार हो गई है और रसीद PDF भी डाउनलोड हो गई है! आप इसे सीधे प्रिंट कर सकते हैं।'
+        result?.mode === 'pdf'
+          ? (language === 'en'
+              ? 'Browser blocked direct print — exact Official Receipt PDF has been downloaded for printing.'
+              : 'ब्राउज़र ने डायरेक्ट प्रिंट रोका — प्रिंट करने हेतु आधिकारिक रसीद PDF डाउनलोड कर दी गई है।')
+          : (language === 'en'
+              ? 'Official receipt sent to Print preview cleanly!'
+              : 'आधिकारिक रसीद प्रिंट प्रीव्यू के लिए तैयार है!')
       );
     } catch (e) {
       console.warn('Print error fallback:', e);
@@ -132,7 +136,13 @@ export const PrintableReceipt: React.FC = () => {
           : type === 'membership'
           ? `LKST-Membership-${data.membershipNumber || data.receiptNumber || 'Receipt'}.png`
           : `LKST-Application-${data.id || data.registrationNumber || 'Doc'}.png`;
-      const ok = await downloadReceiptDirectImage(receiptRef.current, filename);
+      const ok = await downloadReceiptDirectImage(
+        receiptRef.current,
+        filename,
+        activeReceipt,
+        settings,
+        language
+      );
       if (ok) {
         setActionToast(
           language === 'en'
@@ -153,12 +163,12 @@ export const PrintableReceipt: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-xs flex items-start justify-center p-2 sm:p-3 print:static print:inset-auto print:bg-white print:p-0 print:overflow-visible">
+    <div className="print-receipt-overlay fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-xs flex items-start justify-center p-2 sm:p-3 print:static print:inset-auto print:bg-white print:p-0 print:overflow-visible">
       {/* Container with responsive compact or normal width */}
       <div
-        className={`bg-white rounded-2xl shadow-2xl ${
+        className={`print-receipt-dialog bg-white rounded-2xl shadow-2xl ${
           isCompact ? 'max-w-md' : 'max-w-xl'
-        } w-full my-auto flex flex-col max-h-[94vh] overflow-hidden border border-slate-300 print-page print:max-h-none print:overflow-visible print:my-0 print:max-w-full print:border-none print:shadow-none transition-all duration-200`}
+        } w-full my-auto flex flex-col max-h-[94vh] overflow-hidden border border-slate-300 print:max-h-none print:overflow-visible print:my-0 print:border-none print:shadow-none transition-all duration-200`}
       >
         {/* Actions Bar (Hidden during print) */}
         <div className="no-print shrink-0 bg-slate-900 px-3 sm:px-4 py-2 text-white flex flex-wrap items-center justify-between gap-2 border-b border-slate-700">
@@ -336,11 +346,11 @@ export const PrintableReceipt: React.FC = () => {
         )}
 
         {/* Scrollable Receipt Area */}
-        <div className="overflow-y-auto flex-1 min-h-0 p-1.5 sm:p-2.5 bg-slate-100/70 print:overflow-visible print:p-0 print:bg-white">
+        <div className="print-receipt-scroll overflow-y-auto flex-1 min-h-0 p-1.5 sm:p-2.5 bg-slate-100/70 print:overflow-visible print:p-0 print:bg-white">
         {/* Printable Official Slip Document (Clean, Compact, Cut-Ready) */}
         <div
           ref={receiptRef}
-          className={`p-3 sm:p-3.5 bg-white text-slate-800 space-y-2 border-2 border-dashed border-amber-700/60 rounded-lg relative text-[11px] mx-auto ${
+          className={`print-receipt-sheet p-3 sm:p-4 bg-white text-slate-800 space-y-2 border-2 border-dashed border-amber-700/60 rounded-lg relative text-[11px] mx-auto ${
             !isApproved ? 'unapproved-receipt-locked' : ''
           }`}
         >
@@ -368,6 +378,7 @@ export const PrintableReceipt: React.FC = () => {
             <SafeImage
               src={settings?.logoUrl || TRUST_EMBLEM_LOGO}
               alt="Seal"
+              loading="eager"
               className="w-36 h-36 object-contain"
             />
           </div>
@@ -379,6 +390,7 @@ export const PrintableReceipt: React.FC = () => {
                 <SafeImage
                   src={settings?.logoUrl || TRUST_EMBLEM_LOGO}
                   alt="Luv Kush Seva Trust Official Emblem"
+                  loading="eager"
                   className="w-full h-full object-contain rounded-full"
                 />
               </div>
@@ -528,17 +540,19 @@ export const PrintableReceipt: React.FC = () => {
                           ? (language === 'en' ? 'Approved Amount Received:' : 'स्वीकृत एवं प्राप्त दान राशि:')
                           : (language === 'en' ? 'Donation Amount (Under Review):' : 'दान राशि (सत्यापन प्रक्रियाधीन):')}
                       </td>
-                      <td className="py-1.5 px-2 text-red-700 text-sm font-black flex items-center justify-between">
-                        <span>₹ {Number(data.amount || 0).toLocaleString('en-IN')} /-</span>
-                        {isApproved ? (
-                          <span className="text-[9.5px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                            {language === 'en' ? '✓ Verified' : '✓ मान्य एवं स्वीकृत'}
-                          </span>
-                        ) : (
-                          <span className="text-[9.5px] text-amber-800 font-bold uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
-                            {language === 'en' ? '⏳ Pending Approval' : '⏳ व्यवस्थापक अप्रूवल प्रतीक्षारत'}
-                          </span>
-                        )}
+                      <td className="py-1.5 px-2 text-red-700 text-sm font-black">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span>₹ {Number(data.amount || 0).toLocaleString('en-IN')} /-</span>
+                          {isApproved ? (
+                            <span className="text-[9.5px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              {language === 'en' ? '✓ Verified' : '✓ मान्य एवं स्वीकृत'}
+                            </span>
+                          ) : (
+                            <span className="text-[9.5px] text-amber-800 font-bold uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
+                              {language === 'en' ? '⏳ Pending Approval' : '⏳ व्यवस्थापक अप्रूवल प्रतीक्षारत'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   </tbody>
@@ -655,17 +669,19 @@ export const PrintableReceipt: React.FC = () => {
                       <td className="py-1.5 px-2 text-slate-900 text-[11px]">
                         {language === 'en' ? 'Membership Fee Paid:' : 'स्वीकृत सदस्यता शुल्क राशि:'}
                       </td>
-                      <td className="py-1.5 px-2 text-red-700 text-sm font-black flex items-center justify-between">
-                        <span>₹ {Number(data.feeAmount || 5000).toLocaleString('en-IN')} /-</span>
-                        {isApproved ? (
-                          <span className="text-[9.5px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                            {language === 'en' ? '✓ Confirmed Member' : '✓ पुष्ट सदस्य'}
-                          </span>
-                        ) : (
-                          <span className="text-[9.5px] text-amber-800 font-bold uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
-                            {language === 'en' ? '⏳ Payment Pending' : '⏳ भुगतान लंबित'}
-                          </span>
-                        )}
+                      <td className="py-1.5 px-2 text-red-700 text-sm font-black">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span>₹ {Number(data.feeAmount || 5000).toLocaleString('en-IN')} /-</span>
+                          {isApproved ? (
+                            <span className="text-[9.5px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              {language === 'en' ? '✓ Confirmed Member' : '✓ पुष्ट सदस्य'}
+                            </span>
+                          ) : (
+                            <span className="text-[9.5px] text-amber-800 font-bold uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
+                              {language === 'en' ? '⏳ Payment Pending' : '⏳ भुगतान लंबित'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   </tbody>
