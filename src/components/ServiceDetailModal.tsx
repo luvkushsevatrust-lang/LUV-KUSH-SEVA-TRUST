@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { SafeImage } from './SafeImage';
 import { ORPHANAGE_CARE, resolveAssetUrl } from '../assets';
+import { OrphanagePdfContent } from './OrphanagePdfContent';
+import { OldAgePdfContent } from './OldAgePdfContent';
 
 interface ServiceDetailModalProps {
   service: any;
@@ -32,15 +34,158 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   onClose,
 }) => {
   const { language, setCurrentPage, settings, t } = useTrust();
-  const [activeTab, setActiveTab] = useState<'all' | 'overview' | 'facilities' | 'routine' | 'programs' | 'admission'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'guidelines' | 'overview' | 'facilities' | 'routine' | 'programs' | 'admission'>('all');
 
   if (!service) return null;
 
   const isOrphanage = service.id === 'orphanage';
+  const isOldAge = service.id === 'old_age';
   const title = language === 'en' ? service.titleEn : service.titleHi;
   const tagline = language === 'en' ? service.taglineEn : service.taglineHi;
   const description = language === 'en' ? service.descriptionEn : service.description;
   const details = service.details;
+
+  if (isOrphanage) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto animate-in fade-in duration-200">
+        <div className="relative max-w-5xl w-full bg-[#faf6f0] rounded-3xl overflow-hidden shadow-2xl border border-amber-200 my-auto max-h-[94vh] flex flex-col">
+          {/* Compact Top Bar */}
+          <div className="no-print bg-[#8b2318] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
+            <div>
+              <h2 className="text-base sm:text-xl font-black leading-tight">
+                {language === 'en' ? 'Orphanage Home — Admission Rules & Terms' : 'अनाथ आश्रम (बाल आश्रम) — प्रवेश नियम एवं शर्तें'}
+              </h2>
+              <p className="text-[11px] sm:text-xs text-amber-200">
+                लव कुश सेवा ट्रस्ट (LUV KUSH SEVA TRUST) • Reg. No. BR/2026/1161821
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors cursor-pointer border border-white/20 shrink-0"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Exact PDF Content Only */}
+          <div className="p-4 sm:p-6 md:p-7 overflow-y-auto flex-1">
+            <OrphanagePdfContent showActions={true} />
+          </div>
+
+          {/* Modal Bottom Action Footer */}
+          <div className="no-print p-4 sm:p-5 bg-white border-t border-amber-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {language === 'en' ? 'Close Window' : 'खिड़की बंद करें'}
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setCurrentPage('donation');
+                }}
+                className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-black rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Heart className="w-4 h-4 fill-slate-950" />
+                <span>{language === 'en' ? 'Donate Now' : 'सहयोग / दान करें'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setCurrentPage(service.registrationRoute);
+                }}
+                className="px-5 py-2.5 bg-[#8b2318] hover:bg-[#731c13] text-white text-xs sm:text-sm font-black rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md"
+              >
+                <span>{language === 'en' ? 'Apply / Register Now' : 'ऑनलाइन आवेदन / पंजीकरण करें'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isOldAge) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto animate-in fade-in duration-200">
+        <div className="relative max-w-5xl w-full bg-[#faf6f0] rounded-3xl overflow-hidden shadow-2xl border border-amber-200 my-auto max-h-[94vh] flex flex-col">
+          {/* Compact Top Bar */}
+          <div className="no-print bg-[#8b2318] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
+            <div>
+              <h2 className="text-base sm:text-xl font-black leading-tight">
+                {language === 'en'
+                  ? 'Old Age Home — Admission Rules & Terms'
+                  : 'वृद्धाश्रम — प्रवेश नियम एवं शर्तें'}
+              </h2>
+              <p className="text-[11px] sm:text-xs text-amber-200">
+                लव कुश सेवा ट्रस्ट (Luv Kush Seva Trust) • Reg. No. BR/2026/1161821
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors cursor-pointer border border-white/20 shrink-0"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Exact PDF Content Only */}
+          <div className="p-4 sm:p-6 md:p-7 overflow-y-auto flex-1">
+            <OldAgePdfContent showActions={true} />
+          </div>
+
+          {/* Modal Bottom Action Footer */}
+          <div className="no-print p-4 sm:p-5 bg-white border-t border-amber-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {language === 'en' ? 'Close Window' : 'खिड़की बंद करें'}
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setCurrentPage('donation');
+                }}
+                className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-black rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Heart className="w-4 h-4 fill-slate-950" />
+                <span>{language === 'en' ? 'Support Elders' : 'बुजुर्गों हेतु दान करें'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setCurrentPage(service.registrationRoute);
+                }}
+                className="px-5 py-2.5 bg-[#8b2318] hover:bg-[#731c13] text-white text-xs sm:text-sm font-black rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md"
+              >
+                <span>{language === 'en' ? 'Apply / Register Now' : 'ऑनलाइन आवेदन / पंजीकरण करें'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const overview =
     details

@@ -28,6 +28,8 @@ import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { TermsPage } from './pages/TermsPage';
 import { MembershipPage } from './pages/MembershipPage';
 import { KanyaVivahPage } from './pages/KanyaVivahPage';
+import { OrphanagePdfContent } from './components/OrphanagePdfContent';
+import { OldAgePdfContent } from './components/OldAgePdfContent';
 import { BG_THEMES } from './data/bgThemeConfig';
 
 const AppContent: React.FC = () => {
@@ -59,6 +61,18 @@ const AppContent: React.FC = () => {
         return <AboutPage />;
       case 'services':
         return <ServicesPage />;
+      case 'service-orphanage':
+        return (
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+            <OrphanagePdfContent showActions={true} />
+          </div>
+        );
+      case 'service-oldage':
+        return (
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+            <OldAgePdfContent showActions={true} />
+          </div>
+        );
       case 'orphanage-registration':
         return <ServiceRegistrationPage initialCategory="orphanage" />;
       case 'old-age-registration':
