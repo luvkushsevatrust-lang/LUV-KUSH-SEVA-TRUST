@@ -62,7 +62,7 @@ export const OldAgePdfContent: React.FC<OldAgePdfContentProps> = ({
             803116, जिला- नालंदा (बिहार)
           </p>
           <p className="text-[11px] sm:text-xs text-slate-700 leading-relaxed">
-            <strong className="font-bold">हेल्पलाइन:</strong> 9470635412, 9570997162 |{' '}
+            <strong className="font-bold">हेल्पलाइन:</strong> 9470635412 |{' '}
             <strong className="font-bold">ईमेल:</strong> luvkushsevatrust@gmail.com |{' '}
             <strong className="font-bold">वेबसाइट:</strong> www.luvkushsevatrust.in
           </p>
@@ -173,7 +173,7 @@ export const OldAgePdfContent: React.FC<OldAgePdfContentProps> = ({
           </p>
           <p>
             <strong>संपर्क सूत्र:</strong> किसी भी बेसहारा बुजुर्ग की सहायता हेतु हमारी हेल्पलाइन{' '}
-            <strong>9470635412 / 9570997162</strong> पर संपर्क करें या <strong>www.luvkushsevatrust.in</strong> पर
+            <strong>9470635412</strong> पर संपर्क करें या <strong>www.luvkushsevatrust.in</strong> पर
             विजिट करें।
           </p>
         </div>

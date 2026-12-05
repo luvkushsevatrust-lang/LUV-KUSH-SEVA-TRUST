@@ -56,8 +56,8 @@ export const OrphanagePdfContent: React.FC<OrphanagePdfContentProps> = ({
             <strong className="font-bold">सत्येन्द्र कुमार</strong>
           </p>
           <p className="text-[11px] sm:text-xs text-slate-700 leading-relaxed">
-            पता: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, जिला- नालंदा (बिहार) | हेल्पलाइन: 9470635412,
-            9570997162 | वेबसाइट: www.luvkushsevatrust.in
+            पता: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, जिला- नालंदा (बिहार) | हेल्पलाइन: 9470635412 |
+            वेबसाइट: www.luvkushsevatrust.in
           </p>
         </header>
 

@@ -39,7 +39,7 @@ export const VERIFIED_ORGANIZATION = {
     longitude: 85.369943,
     mapsUrl: 'https://maps.app.goo.gl/j2cbsCrhfuss2cwK7',
   },
-  phone: '+91-9570997162',
+  phone: '+91-9470635412',
   email: 'luvkushsevatrust@gmail.com',
   website: SITE_DOMAIN,
   logo: `${SITE_DOMAIN}/trust_logo_round.png`,
@@ -231,9 +231,9 @@ export const PAGE_SEO_CONFIG: Record<string, PageSEO> = {
     title: 'Contact Us | Luv Kush Seva Trust – Rajgir, Nalanda, Bihar',
     titleHi: 'संपर्क करें | लव कुश सेवा ट्रस्ट – राजगीर, नालंदा, बिहार',
     description:
-      'Contact Luv Kush Seva Trust at Raispar, Near Cricket Stadium, Rajgir - 803116, Nalanda, Bihar. Helpline: +91 9570997162.',
+      'Contact Luv Kush Seva Trust at Raispar, Near Cricket Stadium, Rajgir - 803116, Nalanda, Bihar. Helpline: +91 9470635412.',
     descriptionHi:
-      'लव कुश सेवा ट्रस्ट से संपर्क करें: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा, बिहार। हेल्पलाइन: 9570997162।',
+      'लव कुश सेवा ट्रस्ट से संपर्क करें: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा, बिहार। हेल्पलाइन: 9470635412।',
     keywords:
       'contact Luv Kush Seva Trust, NGO Rajgir Nalanda, Luv Kush Seva Trust phone number, luvkushsevatrust@gmail.com, Raispar Rajgir NGO',
     ogType: 'website',

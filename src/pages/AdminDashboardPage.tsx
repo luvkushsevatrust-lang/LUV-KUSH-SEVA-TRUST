@@ -2582,7 +2582,7 @@ export const AdminDashboardPage: React.FC = () => {
                     value={tempSettings.upiId}
                     onChange={(e) => setTempSettings({ ...tempSettings, upiId: e.target.value })}
                     className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-700 text-white rounded-xl text-xs font-mono font-bold focus:border-amber-400 focus:outline-hidden"
-                    placeholder="9570997162@sbi"
+                    placeholder="luvkushsevatrust@sbi"
                   />
                   <button
                     type="button"
