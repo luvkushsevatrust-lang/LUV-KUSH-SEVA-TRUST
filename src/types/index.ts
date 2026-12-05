@@ -49,6 +49,7 @@ export interface KanyaVivahDetails {
   applicantSignatureText: string;
   officeVerifierNotes?: string;
   officeApprovedAssistance?: string;
+  officeApprovedAmount?: number;
   officeVerifiedBy?: string;
   officeVerifiedAt?: string;
 }

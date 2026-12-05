@@ -309,9 +309,19 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
         </div>
 
         <div className="grid grid-cols-1 gap-2">
-          <div>
-            <span className="font-bold text-slate-700">आवेदन स्थिति (Status): </span>
-            <span className="font-bold text-rose-900">{application.status}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-bold text-slate-700">आवेदन स्थिति (Status): </span>
+              <span className="font-bold text-rose-900">{application.status}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">स्वीकृत सहायता राशि: </span>
+              <span className="font-mono font-extrabold text-emerald-800">
+                {typeof kv?.officeApprovedAmount === 'number' && kv.officeApprovedAmount > 0
+                  ? `₹ ${kv.officeApprovedAmount.toLocaleString('en-IN')} /-`
+                  : '__________________'}
+              </span>
+            </div>
           </div>
           <div>
             <span className="font-bold text-slate-700">सत्यापनकर्ता का नाम व टिप्पणी: </span>

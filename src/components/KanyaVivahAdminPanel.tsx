@@ -6,6 +6,12 @@ import {
   PrintableKanyaVivahForm,
   KANYA_VIVAH_DOCUMENT_ITEMS,
 } from './PrintableKanyaVivahForm';
+import { PrintableKanyaVivahGiftCard } from './PrintableKanyaVivahGiftCard';
+import {
+  downloadElementAsPdf,
+  downloadElementAsPng,
+  printElementDirect,
+} from '../utils/idCardHelper';
 import {
   Heart,
   Search,
@@ -24,6 +30,9 @@ import {
   Calendar,
   Phone,
   ShieldCheck,
+  Gift,
+  IndianRupee,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 export const KanyaVivahAdminPanel: React.FC = () => {
@@ -43,130 +52,113 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   // View / Office Review modal state
   const [selectedApp, setSelectedApp] = useState<ServiceApplication | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
-  const [printMode, setPrintMode] = useState(false);
+  const [modalView, setModalView] = useState<'review' | 'form-print' | 'gift-card'>('review');
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
+  const [exportActionBusy, setExportActionBusy] = useState<'print' | 'png' | 'pdf' | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const printableFormRef = useRef<HTMLDivElement | null>(null);
+  const printableGiftCardRef = useRef<HTMLDivElement | null>(null);
 
-  const printIsolatedForm = () => {
-    const formEl = printableFormRef.current;
-    if (!formEl) {
-      window.print();
-      return;
-    }
+  const waitForNextPaint = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => setTimeout(resolve, 160));
+    });
 
+  const handlePrintFormClick = async () => {
+    if (!selectedApp || exportActionBusy) return;
+    setExportNotice(null);
+    setExportActionBusy('print');
     try {
-      const iframe = document.createElement('iframe');
-      iframe.style.position = 'fixed';
-      iframe.style.right = '0';
-      iframe.style.bottom = '0';
-      iframe.style.width = '0';
-      iframe.style.height = '0';
-      iframe.style.border = '0';
-      iframe.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(iframe);
-
-      const doc = iframe.contentDocument || iframe.contentWindow?.document;
-      if (!doc || !iframe.contentWindow) {
-        iframe.remove();
+      if (modalView !== 'form-print') {
+        setModalView('form-print');
+        await waitForNextPaint();
+      }
+      const el = printableFormRef.current;
+      if (!el) {
         window.print();
         return;
       }
-
-      doc.open();
-      doc.write(`<!doctype html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <style>
-    @page { size: A4 portrait; margin: 8mm 10mm; }
-    html, body {
-      background: #ffffff !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .print-page {
-      box-shadow: none !important;
-      margin: 0 auto !important;
-      max-width: 100% !important;
-      width: 100% !important;
-    }
-  </style>
-</head>
-<body></body>
-</html>`);
-      doc.close();
-      doc.title = `कन्या विवाह सहायता आवेदन पत्र - ${selectedApp?.id || ''}`;
-
-      document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
-        doc.head.appendChild(doc.importNode(node, true));
-      });
-      doc.body.appendChild(doc.importNode(formEl, true));
-
-      let cleanedUp = false;
-      const cleanup = () => {
-        if (cleanedUp) return;
-        cleanedUp = true;
-        setTimeout(() => {
-          iframe.remove();
-        }, 300);
-      };
-
-      iframe.contentWindow.onafterprint = cleanup;
-
-      const triggerPrint = () => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } catch {
-          cleanup();
-          window.print();
-        }
-        setTimeout(cleanup, 60000);
-      };
-
-      const imgs = Array.from(doc.images);
-      if (imgs.length === 0) {
-        setTimeout(triggerPrint, 200);
-      } else {
-        let loaded = 0;
-        let fired = false;
-        const done = () => {
-          loaded += 1;
-          if (!fired && loaded >= imgs.length) {
-            fired = true;
-            setTimeout(triggerPrint, 150);
-          }
-        };
-        imgs.forEach((img) => {
-          if (img.complete) {
-            done();
-          } else {
-            img.onload = done;
-            img.onerror = done;
-          }
-        });
-        setTimeout(() => {
-          if (!fired) {
-            fired = true;
-            triggerPrint();
-          }
-        }, 1200);
+      const res = await printElementDirect(
+        el,
+        `कन्या विवाह सहायता आवेदन पत्र - ${selectedApp.id}`,
+        `LKST-KanyaVivah-Form-${selectedApp.id}.pdf`
+      );
+      if (res.mode === 'pdf') {
+        setExportNotice('प्रिंट विंडो ब्लॉक होने के कारण PDF फाइल डाउनलोड कर दी गई है।');
       }
-    } catch {
-      window.print();
+    } finally {
+      setExportActionBusy(null);
     }
   };
 
-  const handlePrintFormClick = () => {
-    if (!printMode) {
-      setPrintMode(true);
-      setTimeout(() => {
-        printIsolatedForm();
-      }, 120);
-    } else {
-      printIsolatedForm();
+  const handlePrintGiftCardClick = async () => {
+    if (!selectedApp || exportActionBusy) return;
+    setExportNotice(null);
+    setExportActionBusy('print');
+    try {
+      if (modalView !== 'gift-card') {
+        setModalView('gift-card');
+        await waitForNextPaint();
+      }
+      const el = printableGiftCardRef.current;
+      if (!el) {
+        window.print();
+        return;
+      }
+      const res = await printElementDirect(
+        el,
+        `कन्या विवाह उपहार पत्र (Gift Card) - ${selectedApp.id}`,
+        `LKST-KanyaVivah-GiftCard-${selectedApp.id}.pdf`
+      );
+      if (res.mode === 'pdf') {
+        setExportNotice('प्रिंट विंडो ब्लॉक होने के कारण गिफ्ट कार्ड PDF डाउनलोड कर दिया गया है।');
+      }
+    } finally {
+      setExportActionBusy(null);
+    }
+  };
+
+  const handleDownloadGiftCardPng = async () => {
+    if (!selectedApp || exportActionBusy) return;
+    setExportNotice(null);
+    setExportActionBusy('png');
+    try {
+      if (modalView !== 'gift-card') {
+        setModalView('gift-card');
+        await waitForNextPaint();
+      }
+      const el = printableGiftCardRef.current;
+      if (!el) return;
+      const ok = await downloadElementAsPng(
+        el,
+        `LKST-KanyaVivah-GiftCard-${selectedApp.id}.png`,
+        3
+      );
+      setExportNotice(
+        ok
+          ? 'गिफ्ट कार्ड PNG इमेज सफलतापूर्वक डाउनलोड हो गई है!'
+          : 'PNG डाउनलोड में समस्या आई। कृपया पुनः प्रयास करें।'
+      );
+    } finally {
+      setExportActionBusy(null);
+    }
+  };
+
+  const handleDownloadGiftCardPdf = async () => {
+    if (!selectedApp || exportActionBusy) return;
+    setExportNotice(null);
+    setExportActionBusy('pdf');
+    try {
+      if (modalView !== 'gift-card') {
+        setModalView('gift-card');
+        await waitForNextPaint();
+      }
+      const el = printableGiftCardRef.current;
+      if (!el) return;
+      await downloadElementAsPdf(el, `LKST-KanyaVivah-GiftCard-${selectedApp.id}.pdf`);
+      setExportNotice('गिफ्ट कार्ड PDF सफलतापूर्वक डाउनलोड हो गया है!');
+    } finally {
+      setExportActionBusy(null);
     }
   };
 
@@ -174,6 +166,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   const [editStatus, setEditStatus] = useState<ApplicationStatus>('Pending');
   const [editVerifierNotes, setEditVerifierNotes] = useState('');
   const [editApprovedAssistance, setEditApprovedAssistance] = useState('');
+  const [editApprovedAmount, setEditApprovedAmount] = useState('');
   const [savingReview, setSavingReview] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -222,12 +215,18 @@ export const KanyaVivahAdminPanel: React.FC = () => {
     }
   };
 
-  const openAppModal = async (app: ServiceApplication, startInPrintMode = false) => {
+  const openAppModal = async (
+    app: ServiceApplication,
+    initialView: 'review' | 'form-print' | 'gift-card' = 'review'
+  ) => {
     setSelectedApp(app);
-    setPrintMode(startInPrintMode);
+    setModalView(initialView);
     setEditStatus(app.status);
     setEditVerifierNotes(app.kanyaVivah?.officeVerifierNotes || app.statusRemarks || '');
     setEditApprovedAssistance(app.kanyaVivah?.officeApprovedAssistance || '');
+    setEditApprovedAmount(
+      app.kanyaVivah?.officeApprovedAmount ? String(app.kanyaVivah.officeApprovedAmount) : ''
+    );
     setReviewFeedback(null);
     setLoadingDetails(true);
     try {
@@ -241,6 +240,9 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         setSelectedApp(merged);
         setEditVerifierNotes(merged.kanyaVivah?.officeVerifierNotes || merged.statusRemarks || '');
         setEditApprovedAssistance(merged.kanyaVivah?.officeApprovedAssistance || '');
+        setEditApprovedAmount(
+          merged.kanyaVivah?.officeApprovedAmount ? String(merged.kanyaVivah.officeApprovedAmount) : ''
+        );
       }
     } finally {
       setLoadingDetails(false);
@@ -250,6 +252,24 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   const handleSaveOfficeReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApp || savingReview) return;
+
+    const parsedAmount = editApprovedAmount.trim() ? Number(editApprovedAmount) : 0;
+    if (Number.isNaN(parsedAmount) || parsedAmount < 0) {
+      setReviewFeedback({
+        type: 'error',
+        text: 'कृपया स्वीकृत राशि के लिए एक मान्य संख्या (₹) दर्ज करें।',
+      });
+      return;
+    }
+
+    if ((editStatus === 'Approved' || editStatus === 'Completed') && parsedAmount <= 0) {
+      setReviewFeedback({
+        type: 'error',
+        text: 'आवेदन स्वीकृत (Approved) करने के लिए कृपया स्वीकृत सहायता राशि (₹) दर्ज करें ताकि गिफ्ट कार्ड तैयार हो सके।',
+      });
+      return;
+    }
+
     setSavingReview(true);
     setReviewFeedback(null);
     try {
@@ -258,20 +278,25 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         statusRemarks: editVerifierNotes.trim(),
         officeVerifierNotes: editVerifierNotes.trim(),
         officeApprovedAssistance: editApprovedAssistance.trim(),
+        officeApprovedAmount: parsedAmount,
         officeVerifiedBy: settings.chairpersonName || 'Trust Admin',
       });
       if (res.success) {
+        const nowIso = new Date().toISOString();
         setSelectedApp((prev) =>
           prev
             ? {
                 ...prev,
                 status: editStatus,
                 statusRemarks: editVerifierNotes.trim(),
+                reviewedAt: nowIso,
                 kanyaVivah: prev.kanyaVivah
                   ? {
                       ...prev.kanyaVivah,
                       officeVerifierNotes: editVerifierNotes.trim(),
                       officeApprovedAssistance: editApprovedAssistance.trim(),
+                      officeApprovedAmount: parsedAmount,
+                      officeVerifiedAt: nowIso,
                     }
                   : prev.kanyaVivah,
               }
@@ -279,7 +304,10 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         );
         setReviewFeedback({
           type: 'success',
-          text: 'कार्यालय सत्यापन एवं स्थिति Supabase रिकॉर्ड में सफलतापूर्वक सेव हो गई।',
+          text:
+            (editStatus === 'Approved' || editStatus === 'Completed') && parsedAmount > 0
+              ? `स्वीकृति एवं ₹${parsedAmount.toLocaleString('en-IN')} राशि सफलतापूर्वक सेव हो गई! अब आप गिफ्ट कार्ड प्रिंट कर सकते हैं।`
+              : 'कार्यालय सत्यापन एवं स्थिति Supabase रिकॉर्ड में सफलतापूर्वक सेव हो गई।',
         });
       } else {
         setReviewFeedback({
@@ -315,6 +343,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
       'Wedding Venue',
       'Assistance Requested',
       'Status',
+      'Approved Amount (INR)',
       'Verifier Notes',
       'Approved Assistance',
     ];
@@ -348,6 +377,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         kv?.weddingVenue || '',
         (kv?.assistanceTypes || []).join(' | '),
         app.status,
+        kv?.officeApprovedAmount || '',
         kv?.officeVerifierNotes || app.statusRemarks || '',
         kv?.officeApprovedAssistance || '',
       ]
@@ -581,9 +611,14 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                       </td>
                       <td className="py-3 px-3.5 whitespace-nowrap">
                         {getStatusBadge(app.status)}
+                        {typeof kv?.officeApprovedAmount === 'number' && kv.officeApprovedAmount > 0 && (
+                          <span className="block text-[11px] font-mono font-black text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 mt-1 w-fit">
+                            स्वीकृत राशि: ₹{kv.officeApprovedAmount.toLocaleString('en-IN')}
+                          </span>
+                        )}
                         {kv?.officeApprovedAssistance && (
                           <span className="block text-[10px] text-emerald-700 font-semibold mt-1 max-w-[150px] truncate" title={kv.officeApprovedAssistance}>
-                            स्वीकृत: {kv.officeApprovedAssistance}
+                            सहायता: {kv.officeApprovedAssistance}
                           </span>
                         )}
                       </td>
@@ -591,16 +626,29 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => openAppModal(app, false)}
+                            onClick={() => openAppModal(app, 'review')}
                             className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer"
                             title="विवरण देखें और सत्यापित करें"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>देखें / सत्यापित</span>
                           </button>
+                          {(app.status === 'Approved' || app.status === 'Completed') &&
+                            typeof kv?.officeApprovedAmount === 'number' &&
+                            kv.officeApprovedAmount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openAppModal(app, 'gift-card')}
+                                className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer"
+                                title="कन्या विवाह गिफ्ट कार्ड प्रिंट करें"
+                              >
+                                <Gift className="w-3.5 h-3.5 text-rose-700" />
+                                <span>गिफ्ट कार्ड</span>
+                              </button>
+                            )}
                           <button
                             type="button"
-                            onClick={() => openAppModal(app, true)}
+                            onClick={() => openAppModal(app, 'form-print')}
                             className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer"
                             title="आधिकारिक फॉर्म प्रिंट करें"
                           >
@@ -626,7 +674,13 @@ export const KanyaVivahAdminPanel: React.FC = () => {
       </div>
 
       {/* View / Office Review / Print Modal */}
-      {selectedApp && (
+      {selectedApp && (() => {
+        const savedApprovedAmount = selectedApp.kanyaVivah?.officeApprovedAmount || 0;
+        const canPrintGiftCard =
+          (selectedApp.status === 'Approved' || selectedApp.status === 'Completed') &&
+          savedApprovedAmount > 0;
+
+        return (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 print-id-modal-container">
           <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full overflow-hidden border border-slate-200 my-2 print-id-modal">
             {/* Modal Toolbar (hidden on print) */}
@@ -638,20 +692,54 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {modalView !== 'review' && (
+                  <button
+                    type="button"
+                    onClick={() => setModalView('review')}
+                    className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    सत्यापन फॉर्म पर लौटें
+                  </button>
+                )}
+
+                {modalView !== 'form-print' && (
+                  <button
+                    type="button"
+                    onClick={() => setModalView('form-print')}
+                    className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    फॉर्म प्रीव्यू
+                  </button>
+                )}
+
+                {canPrintGiftCard && (
+                  <button
+                    type="button"
+                    disabled={Boolean(exportActionBusy)}
+                    onClick={handlePrintGiftCardClick}
+                    className="px-3 py-1.5 bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-700 hover:to-amber-600 disabled:opacity-60 text-white text-xs font-extrabold rounded-lg inline-flex items-center gap-1.5 shadow cursor-pointer"
+                  >
+                    {exportActionBusy === 'print' && modalView === 'gift-card' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Gift className="w-3.5 h-3.5" />
+                    )}
+                    <span>गिफ्ट कार्ड प्रिंट करें</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setPrintMode(!printMode)}
-                  className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-lg cursor-pointer"
-                >
-                  {printMode ? 'सत्यापन फॉर्म पर लौटें' : 'प्रिंट प्रीव्यू देखें'}
-                </button>
-                <button
-                  type="button"
+                  disabled={Boolean(exportActionBusy)}
                   onClick={handlePrintFormClick}
-                  className="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 disabled:opacity-60 text-slate-950 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  {exportActionBusy === 'print' && modalView === 'form-print' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Printer className="w-3.5 h-3.5" />
+                  )}
                   <span>फॉर्म प्रिंट करें</span>
                 </button>
                 <button
@@ -672,7 +760,84 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                 </div>
               )}
 
-              {printMode ? (
+              {modalView === 'gift-card' && canPrintGiftCard ? (
+                <div className="space-y-4">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                      <Gift className="w-4 h-4 text-rose-700" />
+                      <span>
+                        आधिकारिक कन्या विवाह उपहार पत्र तैयार है — स्वीकृत राशि:{' '}
+                        <strong className="font-mono text-emerald-800">
+                          ₹{savedApprovedAmount.toLocaleString('en-IN')} /-
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(exportActionBusy)}
+                        onClick={handlePrintGiftCardClick}
+                        className="px-3.5 py-1.5 bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-extrabold rounded-lg inline-flex items-center gap-1.5 shadow cursor-pointer"
+                      >
+                        {exportActionBusy === 'print' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Printer className="w-3.5 h-3.5" />
+                        )}
+                        <span>{exportActionBusy === 'print' ? 'प्रिंट तैयार हो रहा...' : 'गिफ्ट कार्ड प्रिंट करें'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(exportActionBusy)}
+                        onClick={handleDownloadGiftCardPng}
+                        className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-extrabold rounded-lg inline-flex items-center gap-1.5 shadow cursor-pointer"
+                      >
+                        {exportActionBusy === 'png' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ImageIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span>{exportActionBusy === 'png' ? 'PNG बन रहा है...' : 'PNG डाउनलोड करें'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(exportActionBusy)}
+                        onClick={handleDownloadGiftCardPdf}
+                        className="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-extrabold rounded-lg inline-flex items-center gap-1.5 shadow cursor-pointer"
+                      >
+                        {exportActionBusy === 'pdf' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>{exportActionBusy === 'pdf' ? 'PDF बन रहा है...' : 'PDF डाउनलोड करें'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  {exportNotice && (
+                    <div className="no-print bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl px-4 py-2 text-xs font-bold flex items-center justify-between gap-2">
+                      <span>{exportNotice}</span>
+                      <button
+                        type="button"
+                        onClick={() => setExportNotice(null)}
+                        className="text-emerald-700 hover:text-emerald-950 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <div ref={printableGiftCardRef}>
+                    <PrintableKanyaVivahGiftCard
+                      application={selectedApp}
+                      approvedAmount={savedApprovedAmount}
+                      logoUrl={settings.logoUrl}
+                      chairpersonName={settings.chairpersonName}
+                    />
+                  </div>
+                </div>
+              ) : modalView === 'form-print' ? (
                 <div ref={printableFormRef}>
                   <PrintableKanyaVivahForm
                     application={selectedApp}
@@ -689,7 +854,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 text-amber-950 font-extrabold text-sm">
                         <ShieldCheck className="w-5 h-5 text-amber-700" />
-                        <span>केवल ट्रस्ट कार्यालय के उपयोग हेतु (सत्यापन एवं स्वीकृति)</span>
+                        <span>केवल ट्रस्ट कार्यालय के उपयोग हेतु (सत्यापन, स्वीकृति एवं राशि)</span>
                       </div>
                       {getStatusBadge(selectedApp.status)}
                     </div>
@@ -714,7 +879,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          आवेदन की स्थिति (Status)
+                          आवेदन की स्थिति (Approval Status)
                         </label>
                         <select
                           value={editStatus}
@@ -729,7 +894,41 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         </select>
                       </div>
 
-                      <div className="md:col-span-2">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          स्वीकृत सहायता राशि (₹) / Approval Amount
+                        </label>
+                        <div className="relative">
+                          <IndianRupee className="w-3.5 h-3.5 text-emerald-700 absolute left-3 top-2.5" />
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={editApprovedAmount}
+                            onChange={(e) => setEditApprovedAmount(e.target.value)}
+                            placeholder="उदा. 11000"
+                            className="w-full pl-8 pr-3 py-2 bg-white border border-emerald-400 rounded-xl text-xs sm:text-sm font-mono font-bold text-emerald-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {[5100, 11000, 21000, 51000].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setEditApprovedAmount(String(preset))}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
+                                Number(editApprovedAmount) === preset
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
+                              }`}
+                            >
+                              ₹{preset.toLocaleString('en-IN')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
                           सत्यापनकर्ता का नाम व टिप्पणी
                         </label>
@@ -737,38 +936,56 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                           type="text"
                           value={editVerifierNotes}
                           onChange={(e) => setEditVerifierNotes(e.target.value)}
-                          placeholder="उदा. सत्येन्द्र कुमार — दस्तावेज़ व आयु सत्यापित, परिवार पात्र है"
+                          placeholder="उदा. सत्येन्द्र कुमार — दस्तावेज़ सत्यापित"
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm"
                         />
                       </div>
 
                       <div className="md:col-span-3">
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          स्वीकृत सहायता का विवरण
+                          स्वीकृत सहायता का अतिरिक्त विवरण (राशन, वस्त्र, उपहार आदि)
                         </label>
                         <input
                           type="text"
                           value={editApprovedAssistance}
                           onChange={(e) => setEditApprovedAssistance(e.target.value)}
-                          placeholder="उदा. ₹11,000 चेक + राशन सामग्री एवं घरेलू बर्तन सेट स्वीकृत"
+                          placeholder="उदा. राशन सामग्री, वस्त्र एवं घरेलू बर्तन सेट सहित आर्थिक सहयोग स्वीकृत"
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm"
                         />
                       </div>
                     </div>
 
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={savingReview}
-                        className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm rounded-xl shadow flex items-center gap-2 cursor-pointer"
-                      >
-                        {savingReview ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Save className="w-4 h-4" />
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <p className="text-[11px] font-semibold text-amber-900">
+                        {canPrintGiftCard
+                          ? `गिफ्ट कार्ड प्रिंट हेतु तैयार है (स्वीकृत राशि: ₹${savedApprovedAmount.toLocaleString('en-IN')})`
+                          : 'स्थिति "स्वीकृत (Approved)" चुनें, राशि (₹) भरें और सेव करें — इसके बाद गिफ्ट कार्ड प्रिंट बटन खुल जाएगा।'}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canPrintGiftCard && (
+                          <button
+                            type="button"
+                            onClick={() => setModalView('gift-card')}
+                            className="px-4 py-2.5 bg-gradient-to-r from-rose-700 to-amber-600 hover:from-rose-800 hover:to-amber-700 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                          >
+                            <Gift className="w-4 h-4 text-amber-200" />
+                            <span>गिफ्ट कार्ड देखें / प्रिंट करें</span>
+                          </button>
                         )}
-                        <span>{savingReview ? 'सेव हो रहा है...' : 'सत्यापन रिकॉर्ड Supabase में सेव करें'}</span>
-                      </button>
+                        <button
+                          type="submit"
+                          disabled={savingReview}
+                          className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                        >
+                          {savingReview ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Save className="w-4 h-4" />
+                          )}
+                          <span>{savingReview ? 'सेव हो रहा है...' : 'स्वीकृति व राशि सेव करें'}</span>
+                        </button>
+                      </div>
                     </div>
                   </form>
 
@@ -842,7 +1059,8 @@ export const KanyaVivahAdminPanel: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Full-size Document Image Lightbox */}
       {lightboxImage && (

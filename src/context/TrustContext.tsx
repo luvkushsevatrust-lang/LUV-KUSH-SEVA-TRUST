@@ -67,6 +67,7 @@ interface TrustContextType {
       statusRemarks?: string;
       officeVerifierNotes: string;
       officeApprovedAssistance: string;
+      officeApprovedAmount?: number;
       officeVerifiedBy?: string;
     }
   ) => Promise<{ success: boolean; error?: string }>;
@@ -988,6 +989,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       statusRemarks?: string;
       officeVerifierNotes: string;
       officeApprovedAssistance: string;
+      officeApprovedAmount?: number;
       officeVerifiedBy?: string;
     }
   ): Promise<{ success: boolean; error?: string }> => {
@@ -1006,6 +1008,10 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 ...app.kanyaVivah,
                 officeVerifierNotes: params.officeVerifierNotes,
                 officeApprovedAssistance: params.officeApprovedAssistance,
+                officeApprovedAmount:
+                  typeof params.officeApprovedAmount === 'number' && params.officeApprovedAmount >= 0
+                    ? params.officeApprovedAmount
+                    : app.kanyaVivah.officeApprovedAmount,
                 officeVerifiedBy: params.officeVerifiedBy || 'Trust Admin',
                 officeVerifiedAt: verifiedAt,
               }

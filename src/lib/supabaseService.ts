@@ -809,6 +809,7 @@ export const SupabaseService = {
       statusRemarks?: string;
       officeVerifierNotes: string;
       officeApprovedAssistance: string;
+      officeApprovedAmount?: number;
       officeVerifiedBy?: string;
     }
   ): Promise<{ success: boolean; error?: string; verifiedAt?: string }> {
@@ -835,6 +836,10 @@ export const SupabaseService = {
           ...prevKv,
           officeVerifierNotes: params.officeVerifierNotes,
           officeApprovedAssistance: params.officeApprovedAssistance,
+          officeApprovedAmount:
+            typeof params.officeApprovedAmount === 'number' && params.officeApprovedAmount >= 0
+              ? params.officeApprovedAmount
+              : prevKv.officeApprovedAmount,
           officeVerifiedBy: params.officeVerifiedBy || 'Trust Admin',
           officeVerifiedAt: verifiedAt,
         },

@@ -2537,4 +2537,219 @@ export function buildMemberIdCard(member: MembershipApplication): IdCard {
   };
 }
 
+/**
+ * Captures any DOM element (Gift Card, Application Form, Certificate) using Tailwind v4-safe
+ * high-DPI canvas capture and downloads it directly as a crisp PNG image.
+ */
+export async function downloadElementAsPng(
+  element: HTMLElement,
+  fileName: string = 'LKST-Document.png',
+  scale: number = 3
+): Promise<boolean> {
+  try {
+    const canvas = await captureElementTailwindSafe(element, scale);
+    const safeName = fileName.toLowerCase().endsWith('.png') ? fileName : `${fileName}.png`;
+
+    const blob: Blob | null = await new Promise((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), 'image/png', 1.0);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    const link = document.createElement('a');
+    link.download = safeName;
+    link.style.display = 'none';
+
+    if (blob) {
+      const objectUrl = URL.createObjectURL(blob);
+      link.href = objectUrl;
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        try {
+          if (link.parentNode) link.parentNode.removeChild(link);
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore
+        }
+      }, 1500);
+      return true;
+    }
+
+    // Fallback to Data URL if toBlob isn't supported
+    const dataUrl = canvas.toDataURL('image/png', 1.0);
+    link.href = dataUrl;
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      try {
+        if (link.parentNode) link.parentNode.removeChild(link);
+      } catch {
+        // ignore
+      }
+    }, 1000);
+    return true;
+  } catch (error) {
+    console.error('Failed to download element as PNG:', error);
+    return false;
+  }
+}
+
+/**
+ * Reliably prints ONLY a single DOM element (e.g., Kanya Vivah Gift Card or Form) by
+ * rendering it via Tailwind v4-safe high-DPI capture into an isolated A4 print iframe.
+ * Preserves all colors, gradients, borders, and Hindi typography even if browser
+ * "Background graphics" is disabled. Falls back to window.print() or PDF download.
+ */
+export async function printElementDirect(
+  element: HTMLElement,
+  docTitle: string = 'Luv Kush Seva Trust Document',
+  fallbackPdfName: string = 'LKST-Document.pdf'
+): Promise<{ mode: 'print' | 'pdf' }> {
+  try {
+    const canvas = await captureElementTailwindSafe(element, 2.5);
+    const dataUrl = canvas.toDataURL('image/png', 1.0);
+    const safeTitle = docTitle.replace(/[<>]/g, '');
+
+    const printedViaIframe = await new Promise<boolean>((resolve) => {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.left = '-9999px';
+      iframe.style.top = '0';
+      iframe.style.width = '1px';
+      iframe.style.height = '1px';
+      iframe.style.border = '0';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const cleanup = () => {
+        setTimeout(() => {
+          try {
+            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+          } catch {
+            // ignore
+          }
+        }, 1200);
+      };
+
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        cleanup();
+        resolve(false);
+        return;
+      }
+
+      doc.open();
+      doc.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${safeTitle}</title>
+    <style>
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        width: 100%;
+        height: auto;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .sheet {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+      }
+      .sheet img {
+        display: block;
+        width: 190mm;
+        max-width: 100%;
+        max-height: 277mm;
+        height: auto;
+        object-fit: contain;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <img id="print-sheet-img" src="${dataUrl}" alt="${safeTitle}" />
+    </div>
+  </body>
+</html>`);
+      doc.close();
+
+      let triggered = false;
+      const triggerPrint = () => {
+        if (triggered) return;
+        triggered = true;
+        try {
+          const win = iframe.contentWindow;
+          if (!win) {
+            cleanup();
+            resolve(false);
+            return;
+          }
+          win.addEventListener('afterprint', cleanup, { once: true });
+          win.focus();
+          win.print();
+          setTimeout(cleanup, 60000);
+          resolve(true);
+        } catch (err) {
+          console.warn('Isolated iframe print failed:', err);
+          cleanup();
+          resolve(false);
+        }
+      };
+
+      const imgEl = doc.getElementById('print-sheet-img') as HTMLImageElement | null;
+      if (imgEl) {
+        if (imgEl.complete && imgEl.naturalWidth > 0) {
+          setTimeout(triggerPrint, 80);
+        } else {
+          imgEl.onload = () => setTimeout(triggerPrint, 80);
+          imgEl.onerror = () => {
+            cleanup();
+            resolve(false);
+          };
+        }
+      } else {
+        setTimeout(triggerPrint, 120);
+      }
+
+      setTimeout(() => {
+        if (!triggered) triggerPrint();
+      }, 1500);
+    });
+
+    if (printedViaIframe) {
+      return { mode: 'print' };
+    }
+  } catch (e) {
+    console.warn('Canvas print preparation failed:', e);
+  }
+
+  // Fallback 1: Native window.print (dashboard & modal chrome hidden via .no-print)
+  try {
+    window.print();
+    return { mode: 'print' };
+  } catch (e) {
+    console.warn('window.print blocked, downloading PDF fallback instead:', e);
+  }
+
+  // Fallback 2: Download identical PDF if print is completely blocked by sandbox
+  await downloadElementAsPdf(element, fallbackPdfName);
+  return { mode: 'pdf' };
+}
+
 
