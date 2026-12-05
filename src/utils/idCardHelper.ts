@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { IdCard, MembershipApplication } from '../types';
+import { IdCard, MembershipApplication, ServiceApplication } from '../types';
 import { TRUST_EMBLEM_LOGO, resolveAssetUrl } from '../assets';
 
 /**
@@ -1232,6 +1232,10 @@ async function waitForElementImages(element: HTMLElement, timeoutMs: number = 25
 }
 
 const UNSUPPORTED_COLOR_FN_RE = /\b(oklch|oklab|lab|lch|color-mix|color)\s*\(/i;
+const GRADIENT_COLOR_SPACE_RE =
+  /\bin\s+(?:oklch|oklab|lab|lch|srgb(?:-linear)?|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz(?:-d50|-d65)?|hsl|hwb)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?\b/gi;
+const NEEDS_CSS_SANITIZE_RE =
+  /\b(?:oklch|oklab|lab|lch|color-mix|color)\s*\(|\bin\s+(?:oklch|oklab|lab|lch|srgb(?:-linear)?|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz(?:-d50|-d65)?|hsl|hwb)\b/i;
 
 function createColorConverter() {
   const cache = new Map<string, string>();
@@ -1294,35 +1298,42 @@ function createColorConverter() {
    * expressions with html2canvas-compatible rgb()/rgba() values.
    */
   const sanitizeCssText = (input: string): string => {
-    if (!input || !UNSUPPORTED_COLOR_FN_RE.test(input)) return input;
+    if (!input || !NEEDS_CSS_SANITIZE_RE.test(input)) return input;
+
+    // Strip CSS Color 4 gradient interpolation spaces like "linear-gradient(in oklab to right, ...)"
+    // which Tailwind CSS v4 emits for bg-gradient-to-* and html2canvas cannot parse.
+    const cleanedSpaceInput = input.replace(GRADIENT_COLOR_SPACE_RE, '').replace(/\(\s+,/g, '(');
+    if (!UNSUPPORTED_COLOR_FN_RE.test(cleanedSpaceInput)) {
+      return cleanedSpaceInput;
+    }
 
     let out = '';
     let i = 0;
-    const len = input.length;
+    const len = cleanedSpaceInput.length;
     const fnRegex = /\b(?:oklch|oklab|color-mix|lab|lch|color)\s*\(/gi;
 
     while (i < len) {
       fnRegex.lastIndex = i;
-      const match = fnRegex.exec(input);
+      const match = fnRegex.exec(cleanedSpaceInput);
       if (!match) {
-        out += input.slice(i);
+        out += cleanedSpaceInput.slice(i);
         break;
       }
 
       const startIdx = match.index;
-      out += input.slice(i, startIdx);
+      out += cleanedSpaceInput.slice(i, startIdx);
 
       // Find matching closing parenthesis with balanced depth
       let cursor = startIdx + match[0].length;
       let depth = 1;
       while (cursor < len && depth > 0) {
-        const ch = input[cursor];
+        const ch = cleanedSpaceInput[cursor];
         if (ch === '(') depth++;
         else if (ch === ')') depth--;
         cursor++;
       }
 
-      const fullExpr = input.slice(startIdx, cursor);
+      const fullExpr = cleanedSpaceInput.slice(startIdx, cursor);
       // If expression contains unresolved var(...), replace safely with transparent so html2canvas stylesheet parser never throws
       if (/\bvar\s*\(/i.test(fullExpr)) {
         out += 'rgba(0, 0, 0, 0)';
@@ -1410,7 +1421,7 @@ export async function captureElementTailwindSafe(
       const raw = String(cs[prop.styleKey] || '');
       if (!raw || raw === 'none') continue;
       if (prop.compound) {
-        if (UNSUPPORTED_COLOR_FN_RE.test(raw)) {
+        if (NEEDS_CSS_SANITIZE_RE.test(raw)) {
           resolved[prop.cssProp] = sanitizeCssText(raw);
         }
       } else {
@@ -1452,7 +1463,7 @@ export async function captureElementTailwindSafe(
       for (let i = 0; i < rules.length; i++) {
         rawCss += rules[i].cssText + '\n';
       }
-      if (UNSUPPORTED_COLOR_FN_RE.test(rawCss)) {
+      if (NEEDS_CSS_SANITIZE_RE.test(rawCss)) {
         sanitizedLinkCssByHref.set(href, sanitizeCssText(rawCss));
       }
     } catch {
@@ -1477,10 +1488,10 @@ export async function captureElementTailwindSafe(
     windowWidth: Math.max(document.documentElement.clientWidth, captureWidth + 40),
     windowHeight: Math.max(document.documentElement.clientHeight, captureHeight + 80),
     onclone: (clonedDoc, clonedEl) => {
-      // 1. Sanitize all <style> tags inside clonedDoc so html2canvas never sees oklch/oklab/color-mix
+      // 1. Sanitize all <style> tags inside clonedDoc so html2canvas never sees oklch/oklab/color-mix/in oklab
       const styleTags = Array.from(clonedDoc.querySelectorAll('style'));
       for (const tag of styleTags) {
-        if (tag.textContent && UNSUPPORTED_COLOR_FN_RE.test(tag.textContent)) {
+        if (tag.textContent && NEEDS_CSS_SANITIZE_RE.test(tag.textContent)) {
           tag.textContent = sanitizeCssText(tag.textContent);
         }
       }
@@ -2749,6 +2760,879 @@ export async function printElementDirect(
 
   // Fallback 2: Download identical PDF if print is completely blocked by sandbox
   await downloadElementAsPdf(element, fallbackPdfName);
+  return { mode: 'pdf' };
+}
+
+function formatDateINCanvas(dateStr?: string): string {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function amountToIndianWordsCanvas(num: number): string {
+  const n = Math.floor(Math.max(0, num));
+  if (n === 0) return 'Zero Rupees Only';
+
+  const ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  const tens = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety',
+  ];
+
+  const twoDigits = (x: number): string => {
+    if (x < 20) return ones[x];
+    return `${tens[Math.floor(x / 10)]}${x % 10 ? ` ${ones[x % 10]}` : ''}`;
+  };
+
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const hundred = Math.floor((n % 1000) / 100);
+  const rest = n % 100;
+
+  if (crore) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (hundred) parts.push(`${ones[hundred]} Hundred`);
+  if (rest) parts.push(twoDigits(rest));
+
+  return `Rupees ${parts.join(' ')} Only`;
+}
+
+/**
+ * Dedicated High-DPI (2.5x / 300-DPI) HTML5 Canvas Renderer for the
+ * Official Kanya Vivah Wedding Gift Card (उपहार पत्र).
+ *
+ * Renders directly onto Canvas 2D using native browser HarfBuzz Devanagari shaping —
+ * 100% immune to Tailwind v4 oklch/in-oklab gradients, html2canvas clipping, and CORS errors.
+ */
+export async function renderKanyaVivahGiftCardCanvas(
+  application: ServiceApplication,
+  approvedAmount: number,
+  logoUrl?: string,
+  chairpersonName: string = 'सत्येन्द्र कुमार',
+  scale: number = 2.5
+): Promise<HTMLCanvasElement> {
+  // Wait briefly for Mukta / Plus Jakarta Sans webfonts
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise<void>((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    }
+  } catch {
+    // ignore
+  }
+
+  // Load Trust emblem logo safely (never taints canvas)
+  let logoImg = logoUrl ? await loadImageSafe(logoUrl) : null;
+  if (!logoImg) {
+    logoImg = await loadImageSafe(TRUST_EMBLEM_LOGO);
+  }
+
+  const kv = application.kanyaVivah;
+  const voucherNo = application.id.replace(/^LKST-/, 'LKST-GIFT-');
+  const approvedDate = formatDateINCanvas(
+    kv?.officeVerifiedAt || application.reviewedAt || new Date().toISOString()
+  );
+  const weddingDate = formatDateINCanvas(kv?.weddingDate);
+  const amountNum = Number(approvedAmount || 0);
+  const amountFormatted = `₹ ${amountNum.toLocaleString('en-IN')} /-`;
+  const amountWords = `(${amountToIndianWordsCanvas(amountNum)})`;
+  const extraAssistance = (kv?.officeApprovedAssistance || '').trim();
+  const brideName = kv?.brideName || '—';
+  const groomName = kv?.groomName || '—';
+  const applicantName = application.fullName || '—';
+  const fatherName = application.fatherOrHusbandName || '—';
+  const mobile = application.mobile || '—';
+  const venue = kv?.weddingVenue || application.address || '—';
+
+  const W = 820;
+  const fontHi = "'Mukta', 'Plus Jakarta Sans', system-ui, sans-serif";
+  const fontMono = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+
+  // Scratch canvas for exact text wrapping & height computation
+  const mCanvas = document.createElement('canvas');
+  const mCtx = mCanvas.getContext('2d')!;
+  const wrapText = (text: string, maxW: number, font: string): string[] => {
+    mCtx.font = font;
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return ['—'];
+    const lines: string[] = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const candidate = `${current} ${words[i]}`;
+      if (mCtx.measureText(candidate).width <= maxW) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+    return lines;
+  };
+
+  // Layout geometry constants
+  const outerPad = 16;
+  const innerPad = 32;
+  const contentX = outerPad + innerPad;
+  const contentW = W - (outerPad + innerPad) * 2;
+  const colGap = 16;
+  const colW = (contentW - colGap) / 2;
+
+  const extraAssistLines = extraAssistance
+    ? wrapText(`अतिरिक्त स्वीकृत सहायता विवरण: ${extraAssistance}`, contentW - 44, `600 13px ${fontHi}`)
+    : [];
+  const venueLines = wrapText(venue, colW - 36, `700 13px ${fontHi}`).slice(0, 3);
+  const coupleLineText = `आयुष्मती ${brideName}   ♥   आयुष्मान ${groomName}`;
+  mCtx.font = `800 22px ${fontHi}`;
+  const coupleFontSize = mCtx.measureText(coupleLineText).width > contentW - 40 ? 18 : 22;
+  const coupleLines = wrapText(coupleLineText, contentW - 40, `800 ${coupleFontSize}px ${fontHi}`);
+  const blessingLines = wrapText(
+    '“लव कुश सेवा ट्रस्ट परिवार की ओर से नवदंपति को सुखद, समृद्ध एवं मंगलमय वैवाहिक जीवन की हार्दिक शुभकामनाएं एवं शुभ आशीर्वाद।”',
+    contentW - 44,
+    `700 14px ${fontHi}`
+  );
+
+  // Measure dynamic section heights
+  const headerH = 112;
+  const ribbonH = 48;
+  const metaH = 38;
+  const amountBoxH = 122 + (extraAssistLines.length > 0 ? 18 + extraAssistLines.length * 19 : 0);
+  const coupleBoxH = 52 + coupleLines.length * 30;
+  const detailsBoxH = Math.max(108, 66 + venueLines.length * 18);
+  const blessingBoxH = 24 + blessingLines.length * 22;
+  const signaturesH = 118;
+  const footerH = 30;
+  const gap = 16;
+
+  const totalInnerContentH =
+    headerH +
+    gap +
+    ribbonH +
+    gap +
+    metaH +
+    gap +
+    amountBoxH +
+    gap +
+    coupleBoxH +
+    gap +
+    detailsBoxH +
+    gap +
+    blessingBoxH +
+    gap +
+    signaturesH +
+    12 +
+    footerH;
+
+  const H = outerPad * 2 + innerPad * 2 + totalInnerContentH;
+
+  // Create final high-DPI canvas
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+
+  // Clean white page backdrop behind rounded outer frame
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Outer Royal Maroon Ceremonial Frame
+  const outerGrad = ctx.createLinearGradient(0, 0, W, H);
+  outerGrad.addColorStop(0, '#7a161b');
+  outerGrad.addColorStop(0.5, '#991b1b');
+  outerGrad.addColorStop(1, '#6b1115');
+  roundRect(ctx, 2, 2, W - 4, H - 4, 20);
+  ctx.fillStyle = outerGrad;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#fbbf24';
+  ctx.stroke();
+
+  // 2. Inner Cream Parchment Card with Double Gold Ornamental Border
+  const ix = outerPad;
+  const iy = outerPad;
+  const iw = W - outerPad * 2;
+  const ih = H - outerPad * 2;
+
+  roundRect(ctx, ix, iy, iw, ih, 14);
+  ctx.fillStyle = '#fffdf7';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#d97706';
+  ctx.stroke();
+
+  // Inner double border line
+  roundRect(ctx, ix + 5, iy + 5, iw - 10, ih - 10, 11);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#f59e0b';
+  ctx.stroke();
+
+  // 4 Gold Ornamental Corner Flourishes
+  const drawCornerAccent = (cx: number, cy: number, dx: number, dy: number) => {
+    ctx.save();
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * 24);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * 24, cy);
+    ctx.stroke();
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.arc(cx + dx * 6, cy + dy * 6, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawCornerAccent(ix + 12, iy + 12, 1, 1);
+  drawCornerAccent(ix + iw - 12, iy + 12, -1, 1);
+  drawCornerAccent(ix + 12, iy + ih - 12, 1, -1);
+  drawCornerAccent(ix + iw - 12, iy + ih - 12, -1, -1);
+
+  // Subtle Centered Trust Seal Watermark
+  if (logoImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.055;
+    const wmSize = 300;
+    ctx.drawImage(logoImg, (W - wmSize) / 2, (H - wmSize) / 2, wmSize, wmSize);
+    ctx.restore();
+  }
+
+  let y = outerPad + innerPad;
+
+  // 3. Top Header
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#92400e';
+  ctx.font = `800 12.5px ${fontHi}`;
+  ctx.fillText('॥ श्री गणेशाय नमः • सेवा ही संकल्प, मानवता ही हमारा धर्म ॥', W / 2, y);
+
+  // Logo + Trust Title block centered horizontally
+  const logoSize = 62;
+  const headerTextBlockW = 420;
+  const headerGroupW = logoSize + 16 + headerTextBlockW;
+  const headerStartX = (W - headerGroupW) / 2;
+  const logoY = y + 26;
+
+  // Circular Logo Frame
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(headerStartX + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#f59e0b';
+  ctx.stroke();
+  ctx.clip();
+  if (logoImg) {
+    ctx.drawImage(logoImg, headerStartX + 3, logoY + 3, logoSize - 6, logoSize - 6);
+  }
+  ctx.restore();
+
+  const textX = headerStartX + logoSize + 16;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `800 28px ${fontHi}`;
+  ctx.fillText('लव कुश सेवा ट्रस्ट', textX, logoY - 2);
+
+  ctx.fillStyle = '#92400e';
+  ctx.font = `800 12.5px ${fontHi}`;
+  ctx.fillText('LUV KUSH SEVA TRUST • REG. NO. BR/2026/1161821', textX, logoY + 30);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = `600 12px ${fontHi}`;
+  ctx.fillText('राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा (बिहार)', textX, logoY + 48);
+
+  // Header divider line
+  ctx.strokeStyle = '#fcd34d';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(contentX, y + headerH - 4);
+  ctx.lineTo(contentX + contentW, y + headerH - 4);
+  ctx.stroke();
+
+  y += headerH + gap;
+
+  // 4. Ceremonial Gift Card Ribbon
+  const ribbonGrad = ctx.createLinearGradient(contentX, y, contentX + contentW, y);
+  ribbonGrad.addColorStop(0, '#8b1a1a');
+  ribbonGrad.addColorStop(0.5, '#b42318');
+  ribbonGrad.addColorStop(1, '#8b1a1a');
+  roundRect(ctx, contentX, y, contentW, ribbonH, 12);
+  ctx.fillStyle = ribbonGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#fbbf24';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 18.5px ${fontHi}`;
+  ctx.fillText('✦  कन्या विवाह शुभ आशीर्वाद उपहार पत्र (Wedding Gift Card)  ✦', W / 2, y + ribbonH / 2 + 1);
+
+  y += ribbonH + gap;
+
+  // 5. Voucher Meta Strip
+  roundRect(ctx, contentX, y, contentW, metaH, 9);
+  ctx.fillStyle = '#fffbeb';
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#fde68a';
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 13px ${fontHi}`;
+  const voucherPrefix = 'उपहार क्रमांक (Voucher No.): ';
+  ctx.fillText(voucherPrefix, contentX + 14, y + metaH / 2);
+  const vpW = ctx.measureText(voucherPrefix).width;
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `800 13px ${fontMono}`;
+  ctx.fillText(voucherNo, contentX + 14 + vpW, y + metaH / 2);
+
+  // Right side: Approved Badge + Date
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `700 13px ${fontHi}`;
+  const dateText = `दिनांक: ${approvedDate}`;
+  ctx.fillText(dateText, contentX + contentW - 14, y + metaH / 2);
+  const dateW = ctx.measureText(dateText).width;
+
+  // Green Approved Pill
+  const pillW = 132;
+  const pillH = 22;
+  const pillX = contentX + contentW - 14 - dateW - 14 - pillW;
+  const pillY = y + (metaH - pillH) / 2;
+  roundRect(ctx, pillX, pillY, pillW, pillH, 11);
+  ctx.fillStyle = '#d1fae5';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#6ee7b7';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#065f46';
+  ctx.font = `800 11.5px ${fontHi}`;
+  ctx.fillText('✓ स्वीकृत (Approved)', pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+
+  y += metaH + gap;
+
+  // 6. Grand Approved Gift Amount Showcase Box
+  const amtGrad = ctx.createLinearGradient(contentX, y, contentX + contentW, y);
+  amtGrad.addColorStop(0, '#fffbeb');
+  amtGrad.addColorStop(0.5, '#fef3c7');
+  amtGrad.addColorStop(1, '#fffbeb');
+  roundRect(ctx, contentX, y, contentW, amountBoxH, 16);
+  ctx.fillStyle = amtGrad;
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#f59e0b';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#78350f';
+  ctx.font = `800 13px ${fontHi}`;
+  ctx.fillText('स्वीकृत कन्या विवाह सहयोग / शुभ शगुन राशि (Approved Gift Amount)', W / 2, y + 14);
+
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `800 40px ${fontMono}`;
+  ctx.fillText(amountFormatted, W / 2, y + 38);
+
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 13.5px ${fontHi}`;
+  ctx.fillText(amountWords, W / 2, y + 90);
+
+  if (extraAssistLines.length > 0) {
+    ctx.strokeStyle = '#fcd34d';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(contentX + 24, y + 116);
+    ctx.lineTo(contentX + contentW - 24, y + 116);
+    ctx.stroke();
+    ctx.fillStyle = '#78350f';
+    ctx.font = `600 13px ${fontHi}`;
+    extraAssistLines.forEach((line, idx) => {
+      ctx.fillText(line, W / 2, y + 124 + idx * 19);
+    });
+  }
+
+  y += amountBoxH + gap;
+
+  // 7. Bride & Groom Ceremonial Banner
+  roundRect(ctx, contentX, y, contentW, coupleBoxH, 14);
+  ctx.fillStyle = '#fff1f2';
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#fecdd3';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#9f1239';
+  ctx.font = `800 12px ${fontHi}`;
+  ctx.fillText('शुभ परिणय सूत्र (WEDDING BLESSING FOR)', W / 2, y + 13);
+
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `800 ${coupleFontSize}px ${fontHi}`;
+  coupleLines.forEach((line, idx) => {
+    ctx.fillText(line, W / 2, y + 36 + idx * 30);
+  });
+
+  y += coupleBoxH + gap;
+
+  // 8. Two-Column Details Grid
+  // Left Card: Applicant Details
+  roundRect(ctx, contentX, y, colW, detailsBoxH, 12);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = '#fde68a';
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const lx = contentX + 14;
+  let ly = y + 13;
+
+  const drawFieldRow = (
+    xPos: number,
+    yPos: number,
+    label: string,
+    value: string,
+    valColor = '#0f172a',
+    monoVal = false
+  ) => {
+    ctx.fillStyle = '#64748b';
+    ctx.font = `600 12.5px ${fontHi}`;
+    ctx.fillText(label, xPos, yPos);
+    const lw = ctx.measureText(label).width;
+    const maxValW = Math.max(60, colW - 28 - lw);
+    ctx.fillStyle = valColor;
+    ctx.font = monoVal ? `700 12.5px ${fontMono}` : `700 13px ${fontHi}`;
+    ctx.fillText(value, xPos + lw, yPos, maxValW);
+  };
+
+  drawFieldRow(lx, ly, 'आवेदक / अभिभावक: ', applicantName);
+  ly += 27;
+  drawFieldRow(lx, ly, 'पिता / पति: ', fatherName, '#1e293b');
+  ly += 27;
+  drawFieldRow(lx, ly, 'मोबाइल नंबर: ', mobile, '#0f172a', true);
+
+  // Right Card: Wedding Details
+  const rx = contentX + colW + colGap;
+  roundRect(ctx, rx, y, colW, detailsBoxH, 12);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = '#fde68a';
+  ctx.stroke();
+
+  let ry = y + 13;
+  drawFieldRow(rx + 14, ry, 'शुभ विवाह तिथि: ', weddingDate, '#881337', true);
+  ry += 25;
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = `600 12.5px ${fontHi}`;
+  ctx.fillText('विवाह स्थान:', rx + 14, ry);
+  ry += 17;
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `700 12.5px ${fontHi}`;
+  venueLines.forEach((line, idx) => {
+    ctx.fillText(line, rx + 14, ry + idx * 17);
+  });
+
+  // Application ID bottom line on right card
+  ctx.fillStyle = '#475569';
+  ctx.font = `600 11px ${fontMono}`;
+  ctx.fillText(`आवेदन क्र.: ${application.id}`, rx + 14, y + detailsBoxH - 20);
+
+  y += detailsBoxH + gap;
+
+  // 9. Warm Blessing Note
+  const blessGrad = ctx.createLinearGradient(contentX, y, contentX + contentW, y);
+  blessGrad.addColorStop(0, '#fff1f2');
+  blessGrad.addColorStop(0.5, '#fffbeb');
+  blessGrad.addColorStop(1, '#fff1f2');
+  roundRect(ctx, contentX, y, contentW, blessingBoxH, 12);
+  ctx.fillStyle = blessGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#fcd34d';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#7a161b';
+  ctx.font = `700 14px ${fontHi}`;
+  blessingLines.forEach((line, idx) => {
+    ctx.fillText(line, W / 2, y + 12 + idx * 22);
+  });
+
+  y += blessingBoxH + gap;
+
+  // 10. Three-Column Official Seal & Signatures
+  const sigColW = contentW / 3;
+  const sigLineY = y + 84;
+
+  // Left Signature: Recipient / Guardian
+  const leftCenterX = contentX + sigColW * 0.5;
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(contentX + 12, sigLineY);
+  ctx.lineTo(contentX + sigColW - 12, sigLineY);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 12.5px ${fontHi}`;
+  ctx.fillText('प्राप्तकर्ता / अभिभावक हस्ताक्षर', leftCenterX, sigLineY + 7);
+
+  // Center Official Circular Seal
+  const sealCX = W / 2;
+  const sealCY = y + 54;
+  const sealR = 45;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(sealCX, sealCY, sealR, 0, Math.PI * 2);
+  ctx.fillStyle = '#fffbeb';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = '#8b1a1a';
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(sealCX, sealCY, sealR - 5, 0, Math.PI * 2);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#d97706';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `800 10.5px ${fontHi}`;
+  ctx.fillText('लव कुश सेवा ट्रस्ट', sealCX, sealCY - 12);
+  ctx.fillStyle = '#92400e';
+  ctx.font = `700 9.5px ${fontHi}`;
+  ctx.fillText('राजगीर (नालंदा)', sealCX, sealCY + 2);
+  ctx.fillStyle = '#065f46';
+  ctx.font = `800 8.5px ${fontMono}`;
+  ctx.fillText('OFFICIAL SEAL', sealCX, sealCY + 16);
+  ctx.restore();
+
+  // Right Signature: Founder & Chairperson
+  const rightCenterX = contentX + sigColW * 2.5;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#8b1a1a';
+  ctx.font = `italic 800 19px ${fontHi}`;
+  ctx.fillText(chairpersonName, rightCenterX, sigLineY - 8);
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(contentX + sigColW * 2 + 12, sigLineY);
+  ctx.lineTo(contentX + contentW - 12, sigLineY);
+  ctx.stroke();
+
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#1e293b';
+  ctx.font = `700 12.5px ${fontHi}`;
+  ctx.fillText('संस्थापक एवं अध्यक्ष (मुहर)', rightCenterX, sigLineY + 7);
+
+  y += signaturesH + 10;
+
+  // 11. Footer Contact Strip
+  ctx.strokeStyle = '#fde68a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(contentX, y);
+  ctx.lineTo(contentX + contentW, y);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#475569';
+  ctx.font = `600 11.5px ${fontHi}`;
+  ctx.fillText(
+    'हेल्पलाइन: 9470635412  |  ईमेल: luvkushsevatrust@gmail.com  |  वेबसाइट: www.luvkushsevatrust.in',
+    W / 2,
+    y + 9
+  );
+
+  return canvas;
+}
+
+/**
+ * Downloads the Official Kanya Vivah Wedding Gift Card as a crisp 300-DPI PNG image.
+ */
+export async function downloadKanyaVivahGiftCardPng(
+  application: ServiceApplication,
+  approvedAmount: number,
+  logoUrl?: string,
+  chairpersonName?: string
+): Promise<boolean> {
+  try {
+    const canvas = await renderKanyaVivahGiftCardCanvas(
+      application,
+      approvedAmount,
+      logoUrl,
+      chairpersonName,
+      2.5
+    );
+    const fileName = `LKST-KanyaVivah-GiftCard-${application.id}.png`;
+
+    const blob: Blob | null = await new Promise((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), 'image/png', 1.0);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.style.display = 'none';
+
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        try {
+          if (link.parentNode) link.parentNode.removeChild(link);
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      }, 2000);
+      return true;
+    }
+
+    link.href = canvas.toDataURL('image/png', 1.0);
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      try {
+        if (link.parentNode) link.parentNode.removeChild(link);
+      } catch {
+        // ignore
+      }
+    }, 1000);
+    return true;
+  } catch (err) {
+    console.error('Failed to download Kanya Vivah Gift Card PNG:', err);
+    return false;
+  }
+}
+
+/**
+ * Downloads the Official Kanya Vivah Wedding Gift Card as a crisp A4 portrait PDF file.
+ */
+export async function downloadKanyaVivahGiftCardPdf(
+  application: ServiceApplication,
+  approvedAmount: number,
+  logoUrl?: string,
+  chairpersonName?: string
+): Promise<boolean> {
+  try {
+    const canvas = await renderKanyaVivahGiftCardCanvas(
+      application,
+      approvedAmount,
+      logoUrl,
+      chairpersonName,
+      2.5
+    );
+    const imgData = canvas.toDataURL('image/png', 1.0);
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const maxW = pageW - margin * 2;
+    const maxH = pageH - margin * 2;
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+
+    const drawW = canvas.width * ratio;
+    const drawH = canvas.height * ratio;
+    const posX = (pageW - drawW) / 2;
+    const posY = Math.max(margin, (pageH - drawH) / 2);
+
+    pdf.addImage(imgData, 'PNG', posX, posY, drawW, drawH, undefined, 'FAST');
+    pdf.save(`LKST-KanyaVivah-GiftCard-${application.id}.pdf`);
+    return true;
+  } catch (err) {
+    console.error('Failed to download Kanya Vivah Gift Card PDF:', err);
+    return false;
+  }
+}
+
+/**
+ * Prints ONLY the Official Kanya Vivah Wedding Gift Card via an isolated A4 iframe
+ * using the high-DPI native Canvas render (full maroon & gold colors guaranteed).
+ * Automatically falls back to PDF download if the browser sandbox blocks printing.
+ */
+export async function printKanyaVivahGiftCardDirect(
+  application: ServiceApplication,
+  approvedAmount: number,
+  logoUrl?: string,
+  chairpersonName?: string
+): Promise<{ mode: 'print' | 'pdf' }> {
+  try {
+    const canvas = await renderKanyaVivahGiftCardCanvas(
+      application,
+      approvedAmount,
+      logoUrl,
+      chairpersonName,
+      2.5
+    );
+    const dataUrl = canvas.toDataURL('image/png', 1.0);
+    const safeTitle = `कन्या विवाह उपहार पत्र (Gift Card) - ${application.id}`.replace(/[<>]/g, '');
+
+    const printedViaIframe = await new Promise<boolean>((resolve) => {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.left = '-9999px';
+      iframe.style.top = '0';
+      iframe.style.width = '1px';
+      iframe.style.height = '1px';
+      iframe.style.border = '0';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const cleanup = () => {
+        setTimeout(() => {
+          try {
+            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+          } catch {
+            // ignore
+          }
+        }, 1200);
+      };
+
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        cleanup();
+        resolve(false);
+        return;
+      }
+
+      doc.open();
+      doc.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${safeTitle}</title>
+    <style>
+      @page { size: A4 portrait; margin: 8mm; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        width: 100%;
+        height: auto;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .sheet {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+      }
+      .sheet img {
+        display: block;
+        width: 190mm;
+        max-width: 100%;
+        max-height: 277mm;
+        height: auto;
+        object-fit: contain;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <img id="gift-card-print-img" src="${dataUrl}" alt="${safeTitle}" />
+    </div>
+  </body>
+</html>`);
+      doc.close();
+
+      let triggered = false;
+      const triggerPrint = () => {
+        if (triggered) return;
+        triggered = true;
+        try {
+          const win = iframe.contentWindow;
+          if (!win) {
+            cleanup();
+            resolve(false);
+            return;
+          }
+          win.addEventListener('afterprint', cleanup, { once: true });
+          win.focus();
+          win.print();
+          setTimeout(cleanup, 60000);
+          resolve(true);
+        } catch (err) {
+          console.warn('Gift Card iframe print failed:', err);
+          cleanup();
+          resolve(false);
+        }
+      };
+
+      const imgEl = doc.getElementById('gift-card-print-img') as HTMLImageElement | null;
+      if (imgEl) {
+        if (imgEl.complete && imgEl.naturalWidth > 0) {
+          setTimeout(triggerPrint, 80);
+        } else {
+          imgEl.onload = () => setTimeout(triggerPrint, 80);
+          imgEl.onerror = () => {
+            cleanup();
+            resolve(false);
+          };
+        }
+      } else {
+        setTimeout(triggerPrint, 120);
+      }
+
+      setTimeout(() => {
+        if (!triggered) triggerPrint();
+      }, 1500);
+    });
+
+    if (printedViaIframe) {
+      return { mode: 'print' };
+    }
+  } catch (err) {
+    console.warn('Gift card print preparation failed:', err);
+  }
+
+  await downloadKanyaVivahGiftCardPdf(application, approvedAmount, logoUrl, chairpersonName);
   return { mode: 'pdf' };
 }
 

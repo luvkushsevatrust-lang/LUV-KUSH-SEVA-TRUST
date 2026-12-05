@@ -8,9 +8,10 @@ import {
 } from './PrintableKanyaVivahForm';
 import { PrintableKanyaVivahGiftCard } from './PrintableKanyaVivahGiftCard';
 import {
-  downloadElementAsPdf,
-  downloadElementAsPng,
+  downloadKanyaVivahGiftCardPdf,
+  downloadKanyaVivahGiftCardPng,
   printElementDirect,
+  printKanyaVivahGiftCardDirect,
 } from '../utils/idCardHelper';
 import {
   Heart,
@@ -100,15 +101,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         setModalView('gift-card');
         await waitForNextPaint();
       }
-      const el = printableGiftCardRef.current;
-      if (!el) {
-        window.print();
-        return;
-      }
-      const res = await printElementDirect(
-        el,
-        `कन्या विवाह उपहार पत्र (Gift Card) - ${selectedApp.id}`,
-        `LKST-KanyaVivah-GiftCard-${selectedApp.id}.pdf`
+      const amt = Number(selectedApp.kanyaVivah?.officeApprovedAmount || 0);
+      const res = await printKanyaVivahGiftCardDirect(
+        selectedApp,
+        amt,
+        settings.logoUrl,
+        settings.chairpersonName
       );
       if (res.mode === 'pdf') {
         setExportNotice('प्रिंट विंडो ब्लॉक होने के कारण गिफ्ट कार्ड PDF डाउनलोड कर दिया गया है।');
@@ -127,12 +125,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         setModalView('gift-card');
         await waitForNextPaint();
       }
-      const el = printableGiftCardRef.current;
-      if (!el) return;
-      const ok = await downloadElementAsPng(
-        el,
-        `LKST-KanyaVivah-GiftCard-${selectedApp.id}.png`,
-        3
+      const amt = Number(selectedApp.kanyaVivah?.officeApprovedAmount || 0);
+      const ok = await downloadKanyaVivahGiftCardPng(
+        selectedApp,
+        amt,
+        settings.logoUrl,
+        settings.chairpersonName
       );
       setExportNotice(
         ok
@@ -153,10 +151,18 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         setModalView('gift-card');
         await waitForNextPaint();
       }
-      const el = printableGiftCardRef.current;
-      if (!el) return;
-      await downloadElementAsPdf(el, `LKST-KanyaVivah-GiftCard-${selectedApp.id}.pdf`);
-      setExportNotice('गिफ्ट कार्ड PDF सफलतापूर्वक डाउनलोड हो गया है!');
+      const amt = Number(selectedApp.kanyaVivah?.officeApprovedAmount || 0);
+      const ok = await downloadKanyaVivahGiftCardPdf(
+        selectedApp,
+        amt,
+        settings.logoUrl,
+        settings.chairpersonName
+      );
+      setExportNotice(
+        ok
+          ? 'गिफ्ट कार्ड PDF सफलतापूर्वक डाउनलोड हो गया है!'
+          : 'PDF डाउनलोड में समस्या आई। कृपया पुनः प्रयास करें।'
+      );
     } finally {
       setExportActionBusy(null);
     }
