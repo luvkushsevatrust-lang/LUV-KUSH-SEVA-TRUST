@@ -161,11 +161,20 @@ export const TrustChatbot: React.FC = () => {
       }
 
       if (!res.ok || !data.success || !data.reply) {
-        const errorText =
-          data.error ||
-          (isEn
-            ? 'Unable to reach the assistant right now. Please try again or call 9470635412.'
-            : 'अभी सहायक से उत्तर प्राप्त नहीं हो सका। कृपया पुनः प्रयास करें या 9470635412 पर संपर्क करें।');
+        const statusHint =
+          res.status === 504
+            ? isEn
+              ? 'The request took too long to respond. Please try again.'
+              : 'उत्तर आने में थोड़ा अधिक समय लग गया। कृपया पुनः प्रयास करें।'
+            : res.status === 404
+            ? isEn
+              ? 'Chat API endpoint is not live yet. Please redeploy the site or call 9470635412.'
+              : 'चैट सेवा अभी लाइव सर्वर पर अपडेट नहीं हुई है। कृपया साइट Redeploy करें या 9470635412 पर कॉल करें।'
+            : isEn
+            ? `Unable to reach the assistant right now (Status ${res.status}). Please try again or call 9470635412.`
+            : `अभी सहायक से उत्तर प्राप्त नहीं हो सका (कोड ${res.status})। कृपया पुनः प्रयास करें या 9470635412 पर संपर्क करें।`;
+
+        const errorText = data.error || statusHint;
 
         setMessages((prev) => [
           ...prev,
