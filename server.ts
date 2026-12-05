@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { createClient } from '@supabase/supabase-js';
+import { handleTrustChatRequest } from './server/trustChat';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -214,8 +215,22 @@ async function startServer() {
       webhookSecretConfigured: Boolean(RAZORPAY_WEBHOOK_SECRET),
       supabaseServiceConfigured: Boolean(supabase),
       adminAuthConfigured: Boolean(ADMIN_USERNAME && (ADMIN_PASSWORD || ADMIN_PASSWORD_HASH)),
+      aiChatConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // 0. Trust AI Assistant Chat Endpoint (Server-side Gemini proxy)
+  app.post('/api/chat', async (req: Request, res: Response) => {
+    const forwarded = req.headers['x-forwarded-for'];
+    const clientIp = Array.isArray(forwarded)
+      ? forwarded[0]
+      : typeof forwarded === 'string'
+      ? forwarded.split(',')[0].trim()
+      : req.ip || req.socket.remoteAddress || 'unknown';
+
+    const result = await handleTrustChatRequest(req.body || {}, clientIp);
+    return res.status(result.status).json(result.body);
   });
 
   // 1. Create Razorpay Order API Endpoint

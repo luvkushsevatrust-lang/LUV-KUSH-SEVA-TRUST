@@ -8,6 +8,7 @@ import { PrintableReceipt } from './components/PrintableReceipt';
 import { PrintableIdCard } from './components/PrintableIdCard';
 import { IdCardVerificationModal } from './components/IdCardVerificationModal';
 import { SEOHead } from './components/SEOHead';
+import { TrustChatbot } from './components/TrustChatbot';
 
 // Pages
 import { HomePage } from './pages/HomePage';
@@ -179,6 +180,9 @@ const AppContent: React.FC = () => {
         card={verifyModalCard}
         onClose={() => setVerifyModalCard(null)}
       />
+
+      {/* Floating Trust AI Assistant Chatbot */}
+      <TrustChatbot />
     </div>
   );
 };
