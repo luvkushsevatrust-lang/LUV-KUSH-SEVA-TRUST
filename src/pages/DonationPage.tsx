@@ -58,6 +58,11 @@ export const DONATION_PURPOSES = [
     labelHi: '5. General Donation (सामान्य धर्मार्थ एवं जनकल्याण)',
     labelEn: '5. General Donation',
   },
+  {
+    id: 'kanya_vivah',
+    labelHi: '6. कन्या विवाह सहायता (Kanya Vivah)',
+    labelEn: '6. Kanya Vivah Assistance',
+  },
 ];
 
 export const DonationPage: React.FC = () => {
