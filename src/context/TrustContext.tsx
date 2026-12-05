@@ -349,6 +349,17 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const card = cards[i];
       if (!card) continue;
 
+      // Kanya Vivah Sahayata applications do not use ID cards (only Gift Cards)
+      const regUpper = String(card.registrationNumber || '').toUpperCase();
+      const srcUpper = String(card.sourceId || '').toUpperCase();
+      if (
+        regUpper.startsWith('LKST-KV-') ||
+        srcUpper.startsWith('LKST-KV-') ||
+        String(card.category) === 'kanya_vivah'
+      ) {
+        continue;
+      }
+
       // Deduplicate by source record if present (one card per student/application/volunteer)
       const sourceKey = card.sourceId ? `${card.sourceType || 'card'}-${card.sourceId}` : '';
       if (sourceKey && seenSources.has(sourceKey)) {
@@ -1740,6 +1751,11 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       serviceTitleHi: 'विशेष सेवा (सत्यापित)',
     };
 
+    // Kanya Vivah Sahayata does not issue ID cards
+    if (order.serviceCategory === 'kanya_vivah' || applicant.serviceCategory === 'kanya_vivah') {
+      return false;
+    }
+
     const newCard = generateIdCardForRecord('application', applicant, 'Active');
 
     const updatedOrder: IdCardOrder = {
@@ -2097,8 +2113,12 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!found && !matchedApp && !matchedStudent) {
       const cloudRes = await SupabaseService.lookupPublicIdCard(query, dob);
       if (cloudRes?.card) {
-        found = cloudRes.card;
-        setIdCards((prev) => sanitizeIdCards([cloudRes.card!, ...prev]));
+        const cReg = String(cloudRes.card.registrationNumber || '').toUpperCase();
+        const cSrc = String(cloudRes.card.sourceId || '').toUpperCase();
+        if (!cReg.startsWith('LKST-KV-') && !cSrc.startsWith('LKST-KV-')) {
+          found = cloudRes.card;
+          setIdCards((prev) => sanitizeIdCards([cloudRes.card!, ...prev]));
+        }
       } else if (cloudRes?.app) {
         matchedApp = cloudRes.app;
         setApplications((prev) => [cloudRes.app!, ...prev.filter((a) => a.id !== cloudRes.app!.id)]);
@@ -2109,6 +2129,24 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ...prev.filter((s) => s.id !== cloudRes.student!.id),
         ]);
       }
+    }
+
+    // Never return or issue an ID Card for Kanya Vivah Sahayata applications
+    const isMatchedKanyaVivah =
+      matchedApp?.serviceCategory === 'kanya_vivah' ||
+      Boolean(matchedApp?.id && matchedApp.id.toUpperCase().startsWith('LKST-KV-')) ||
+      (found &&
+        applications.some(
+          (a) =>
+            a.serviceCategory === 'kanya_vivah' &&
+            (a.id === found!.sourceId || a.id === found!.registrationNumber)
+        ));
+
+    if (isMatchedKanyaVivah) {
+      return {
+        error:
+          'कन्या विवाह सहायता योजना के लिए पहचान पत्र (ID Card) जारी नहीं किया जाता है। स्वीकृति के पश्चात ट्रस्ट कार्यालय से आधिकारिक उपहार पत्र (Gift Card) प्रदान किया जाता है।',
+      };
     }
 
     if (found) {

@@ -355,8 +355,20 @@ export const AdminDashboardPage: React.FC = () => {
     return matchCat && matchStatus && matchSearch;
   });
 
+  // Exclude Kanya Vivah Sahayata records from ID Cards (Kanya Vivah uses Gift Card only)
+  const kanyaVivahAppIdSet = new Set(
+    applications.filter((a) => a.serviceCategory === 'kanya_vivah').map((a) => a.id)
+  );
+  const eligibleIdCards = idCards.filter(
+    (card) =>
+      !kanyaVivahAppIdSet.has(card.sourceId) &&
+      !kanyaVivahAppIdSet.has(card.registrationNumber) &&
+      !String(card.registrationNumber || '').toUpperCase().startsWith('LKST-KV-') &&
+      !String(card.sourceId || '').toUpperCase().startsWith('LKST-KV-')
+  );
+
   // Filtered ID Cards
-  const filteredIdCards = idCards.filter((card) => {
+  const filteredIdCards = eligibleIdCards.filter((card) => {
     const matchCat = idCategoryFilter === 'all' || card.category === idCategoryFilter;
     const matchStatus = idStatusFilter === 'all' || card.status === idStatusFilter;
     const query = idSearchQuery.toLowerCase().trim();
@@ -378,9 +390,9 @@ export const AdminDashboardPage: React.FC = () => {
   const pendingStudents = students.filter((s) => s.status === 'Pending').length;
   const totalVolunteers = volunteers.length;
   const pendingVolunteers = volunteers.filter((v) => v.status === 'Pending').length;
-  const totalIdCards = idCards.length;
-  const pendingIdCards = idCards.filter((c) => c.status === 'Pending').length;
-  const activeIdCards = idCards.filter((c) => c.status === 'Active' || c.status === 'Approved').length;
+  const totalIdCards = eligibleIdCards.length;
+  const pendingIdCards = eligibleIdCards.filter((c) => c.status === 'Pending').length;
+  const activeIdCards = eligibleIdCards.filter((c) => c.status === 'Active' || c.status === 'Approved').length;
 
   // Filtered students
   const filteredStudents = students.filter((stu) => {
@@ -1359,7 +1371,7 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
 
               <div className="divide-y divide-slate-100 text-xs">
-                {idCards.slice(0, 4).map((card, idx) => (
+                {eligibleIdCards.slice(0, 4).map((card, idx) => (
                   <div key={`${card.id}-${card.cardNumber || ''}-${idx}`} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
@@ -1896,9 +1908,12 @@ export const AdminDashboardPage: React.FC = () => {
                   </tr>
                 ) : (
                   filteredApps.map((app, idx) => {
-                    const card = idCards.find(
-                      (c) => c.sourceId === app.id || c.registrationNumber === app.id
-                    );
+                    const isKanyaVivah = app.serviceCategory === 'kanya_vivah';
+                    const card = isKanyaVivah
+                      ? undefined
+                      : eligibleIdCards.find(
+                          (c) => c.sourceId === app.id || c.registrationNumber === app.id
+                        );
                     const serviceTitle = language === 'en' ? app.serviceCategory : app.serviceTitleHi;
                     return (
                       <tr key={`${app.id}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
@@ -2029,28 +2044,30 @@ export const AdminDashboardPage: React.FC = () => {
                             </button>
                           )}
 
-                          {/* ID Card link if exists or can be issued */}
-                          {card ? (
-                            <button
-                              onClick={() => setActiveIdCard(card)}
-                              className="px-2 py-1 bg-amber-100 text-amber-900 hover:bg-amber-200 rounded font-bold text-[11px] cursor-pointer"
-                              title={language === 'en' ? 'View ID Card' : 'पहचान पत्र देखें'}
-                            >
-                              <CreditCard className="w-3.5 h-3.5 inline mr-1" />
-                              {language === 'en' ? 'ID Card' : 'पहचान पत्र'}
-                            </button>
-                          ) : (
-                            app.status === 'Approved' && (
+                          {/* ID Card link if exists or can be issued (not applicable for Kanya Vivah Sahayata) */}
+                          {!isKanyaVivah && (
+                            card ? (
                               <button
-                                onClick={() => {
-                                  const newC = generateIdCardForRecord('application', app, 'Active');
-                                  setActiveIdCard(newC);
-                                }}
-                                className="px-2 py-1 bg-blue-50 text-blue-800 hover:bg-blue-100 rounded font-bold text-[11px] cursor-pointer"
-                                title={language === 'en' ? 'Issue ID Card' : 'पहचान पत्र जारी करें'}
+                                onClick={() => setActiveIdCard(card)}
+                                className="px-2 py-1 bg-amber-100 text-amber-900 hover:bg-amber-200 rounded font-bold text-[11px] cursor-pointer"
+                                title={language === 'en' ? 'View ID Card' : 'पहचान पत्र देखें'}
                               >
-                                {language === 'en' ? '+ Issue ID' : '+ पहचान पत्र'}
+                                <CreditCard className="w-3.5 h-3.5 inline mr-1" />
+                                {language === 'en' ? 'ID Card' : 'पहचान पत्र'}
                               </button>
+                            ) : (
+                              app.status === 'Approved' && (
+                                <button
+                                  onClick={() => {
+                                    const newC = generateIdCardForRecord('application', app, 'Active');
+                                    setActiveIdCard(newC);
+                                  }}
+                                  className="px-2 py-1 bg-blue-50 text-blue-800 hover:bg-blue-100 rounded font-bold text-[11px] cursor-pointer"
+                                  title={language === 'en' ? 'Issue ID Card' : 'पहचान पत्र जारी करें'}
+                                >
+                                  {language === 'en' ? '+ Issue ID' : '+ पहचान पत्र'}
+                                </button>
+                              )
                             )
                           )}
 
