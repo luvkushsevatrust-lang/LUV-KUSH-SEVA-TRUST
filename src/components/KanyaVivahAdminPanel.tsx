@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTrust } from '../context/TrustContext';
 import { ApplicationStatus, ServiceApplication } from '../types';
 import { SupabaseService } from '../lib/supabaseService';
@@ -45,6 +45,130 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [printMode, setPrintMode] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
+  const printableFormRef = useRef<HTMLDivElement | null>(null);
+
+  const printIsolatedForm = () => {
+    const formEl = printableFormRef.current;
+    if (!formEl) {
+      window.print();
+      return;
+    }
+
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        iframe.remove();
+        window.print();
+        return;
+      }
+
+      doc.open();
+      doc.write(`<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    @page { size: A4 portrait; margin: 8mm 10mm; }
+    html, body {
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .print-page {
+      box-shadow: none !important;
+      margin: 0 auto !important;
+      max-width: 100% !important;
+      width: 100% !important;
+    }
+  </style>
+</head>
+<body></body>
+</html>`);
+      doc.close();
+      doc.title = `कन्या विवाह सहायता आवेदन पत्र - ${selectedApp?.id || ''}`;
+
+      document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+        doc.head.appendChild(doc.importNode(node, true));
+      });
+      doc.body.appendChild(doc.importNode(formEl, true));
+
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        setTimeout(() => {
+          iframe.remove();
+        }, 300);
+      };
+
+      iframe.contentWindow.onafterprint = cleanup;
+
+      const triggerPrint = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          cleanup();
+          window.print();
+        }
+        setTimeout(cleanup, 60000);
+      };
+
+      const imgs = Array.from(doc.images);
+      if (imgs.length === 0) {
+        setTimeout(triggerPrint, 200);
+      } else {
+        let loaded = 0;
+        let fired = false;
+        const done = () => {
+          loaded += 1;
+          if (!fired && loaded >= imgs.length) {
+            fired = true;
+            setTimeout(triggerPrint, 150);
+          }
+        };
+        imgs.forEach((img) => {
+          if (img.complete) {
+            done();
+          } else {
+            img.onload = done;
+            img.onerror = done;
+          }
+        });
+        setTimeout(() => {
+          if (!fired) {
+            fired = true;
+            triggerPrint();
+          }
+        }, 1200);
+      }
+    } catch {
+      window.print();
+    }
+  };
+
+  const handlePrintFormClick = () => {
+    if (!printMode) {
+      setPrintMode(true);
+      setTimeout(() => {
+        printIsolatedForm();
+      }, 120);
+    } else {
+      printIsolatedForm();
+    }
+  };
 
   // Office Use Editable Fields
   const [editStatus, setEditStatus] = useState<ApplicationStatus>('Pending');
@@ -524,10 +648,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setPrintMode(true);
-                    setTimeout(() => window.print(), 150);
-                  }}
+                  onClick={handlePrintFormClick}
                   className="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -543,7 +664,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 sm:p-6 space-y-6">
+            <div className="p-4 sm:p-6 space-y-6 print:p-0 print:space-y-0">
               {loadingDetails && (
                 <div className="no-print flex items-center gap-2 text-xs text-blue-800 bg-blue-50 border border-blue-200 px-3.5 py-2 rounded-xl">
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -552,10 +673,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
               )}
 
               {printMode ? (
-                <PrintableKanyaVivahForm
-                  application={selectedApp}
-                  logoUrl={settings.logoUrl}
-                />
+                <div ref={printableFormRef}>
+                  <PrintableKanyaVivahForm
+                    application={selectedApp}
+                    logoUrl={settings.logoUrl}
+                  />
+                </div>
               ) : (
                 <>
                   {/* Office Verification & Approval Form (केवल ट्रस्ट कार्यालय के उपयोग हेतु) */}
@@ -708,10 +831,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     )}
 
                   {/* Full Filled Official Form Preview */}
-                  <PrintableKanyaVivahForm
-                    application={selectedApp}
-                    logoUrl={settings.logoUrl}
-                  />
+                  <div ref={printableFormRef}>
+                    <PrintableKanyaVivahForm
+                      application={selectedApp}
+                      logoUrl={settings.logoUrl}
+                    />
+                  </div>
                 </>
               )}
             </div>
