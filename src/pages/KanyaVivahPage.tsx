@@ -63,6 +63,7 @@ export const KanyaVivahPage: React.FC = () => {
 
   // Section 3: Groom & Wedding
   const [groomName, setGroomName] = useState('');
+  const [groomDob, setGroomDob] = useState('');
   const [groomAge, setGroomAge] = useState('');
   const [groomFatherName, setGroomFatherName] = useState('');
   const [weddingDate, setWeddingDate] = useState('');
@@ -102,6 +103,12 @@ export const KanyaVivahPage: React.FC = () => {
     setBrideDob(val);
     const computed = calculateAgeFromDob(val);
     if (computed) setBrideAge(computed);
+  };
+
+  const handleGroomDobChange = (val: string) => {
+    setGroomDob(val);
+    const computed = calculateAgeFromDob(val);
+    if (computed) setGroomAge(computed);
   };
 
   const handleDocUpload = async (
@@ -213,6 +220,7 @@ export const KanyaVivahPage: React.FC = () => {
           brideDob,
           brideAge: String(parsedBrideAge),
           groomName: groomName.trim(),
+          groomDob,
           groomAge: String(parsedGroomAge),
           groomFatherName: groomFatherName.trim(),
           weddingDate,
@@ -250,6 +258,7 @@ export const KanyaVivahPage: React.FC = () => {
     setBrideDob('');
     setBrideAge('');
     setGroomName('');
+    setGroomDob('');
     setGroomAge('');
     setGroomFatherName('');
     setWeddingDate('');
@@ -695,18 +704,18 @@ export const KanyaVivahPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  विवाह / निकाह तिथि <span className="text-red-600">*</span>
+                  वर की जन्म तिथि <span className="text-red-600">*</span>
                 </label>
                 <input
                   type="date"
                   required
-                  value={weddingDate}
-                  onChange={(e) => setWeddingDate(e.target.value)}
+                  value={groomDob}
+                  onChange={(e) => handleGroomDobChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-mono focus:ring-2 focus:ring-rose-500 focus:outline-none"
                 />
               </div>
 
-              <div>
+              <div className="md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   वर का पता <span className="text-red-600">*</span>
                 </label>
@@ -717,6 +726,19 @@ export const KanyaVivahPage: React.FC = () => {
                   onChange={(e) => setGroomAddress(e.target.value)}
                   placeholder="वर का ग्राम, पोस्ट, जिला आदि"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-rose-900 mb-1">
+                  विवाह / निकाह तिथि <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={weddingDate}
+                  onChange={(e) => setWeddingDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border-2 border-rose-300 bg-rose-50/40 rounded-xl text-sm font-mono font-semibold focus:ring-2 focus:ring-rose-500 focus:border-rose-500 focus:outline-none"
                 />
               </div>
 

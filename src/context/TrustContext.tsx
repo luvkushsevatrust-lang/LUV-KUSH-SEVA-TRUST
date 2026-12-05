@@ -71,6 +71,21 @@ interface TrustContextType {
       officeVerifiedBy?: string;
     }
   ) => Promise<{ success: boolean; error?: string }>;
+  updateKanyaVivahDetails: (
+    id: string,
+    payload: {
+      fullName: string;
+      fatherOrHusbandName: string;
+      mobile: string;
+      aadhaarNumber?: string;
+      address: string;
+      village: string;
+      district: string;
+      state: string;
+      pinCode: string;
+      kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+    }
+  ) => Promise<{ success: boolean; error?: string }>;
   refreshApplications: () => Promise<void>;
   updateApplicationStatus: (
     id: string,
@@ -1027,6 +1042,68 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 officeVerifiedAt: verifiedAt,
               }
             : app.kanyaVivah,
+        };
+      })
+    );
+    return { success: res.success, error: res.error };
+  };
+
+  const updateKanyaVivahDetails = async (
+    id: string,
+    payload: {
+      fullName: string;
+      fatherOrHusbandName: string;
+      mobile: string;
+      aadhaarNumber?: string;
+      address: string;
+      village: string;
+      district: string;
+      state: string;
+      pinCode: string;
+      kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+    }
+  ): Promise<{ success: boolean; error?: string }> => {
+    const res = await SupabaseService.updateKanyaVivahApplicationDetails(id, payload);
+    setApplications((prev) =>
+      prev.map((app) => {
+        if (app.id !== id) return app;
+        return {
+          ...app,
+          fullName: payload.fullName,
+          fatherOrHusbandName: payload.fatherOrHusbandName,
+          mobile: payload.mobile,
+          aadhaarNumber: payload.aadhaarNumber ?? app.aadhaarNumber,
+          address: payload.address,
+          village: payload.village,
+          district: payload.district,
+          state: payload.state,
+          pinCode: payload.pinCode,
+          kanyaVivah: {
+            applicationDate: app.kanyaVivah?.applicationDate || new Date().toISOString().split('T')[0],
+            annualIncome: app.kanyaVivah?.annualIncome || '',
+            occupation: app.kanyaVivah?.occupation || '',
+            brideName: app.kanyaVivah?.brideName || '',
+            brideAadhaar: app.kanyaVivah?.brideAadhaar || '',
+            brideDob: app.kanyaVivah?.brideDob || '',
+            brideAge: app.kanyaVivah?.brideAge || '',
+            groomName: app.kanyaVivah?.groomName || '',
+            groomAge: app.kanyaVivah?.groomAge || '',
+            groomFatherName: app.kanyaVivah?.groomFatherName || '',
+            weddingDate: app.kanyaVivah?.weddingDate || '',
+            groomAddress: app.kanyaVivah?.groomAddress || '',
+            weddingVenue: app.kanyaVivah?.weddingVenue || '',
+            assistanceTypes: app.kanyaVivah?.assistanceTypes || [],
+            documentChecklist: app.kanyaVivah?.documentChecklist || {
+              brideGroomId: false,
+              applicantIncomeRation: false,
+              weddingCardOrCertificate: false,
+              bankPassbook: false,
+            },
+            declarationAccepted: app.kanyaVivah?.declarationAccepted ?? true,
+            applicantSignatureText: app.kanyaVivah?.applicantSignatureText || payload.fullName,
+            ...app.kanyaVivah,
+            ...payload.kanyaVivah,
+          },
         };
       })
     );
@@ -2323,6 +2400,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addApplication,
         submitKanyaVivahApplication,
         updateKanyaVivahReview,
+        updateKanyaVivahDetails,
         refreshApplications,
         updateApplicationStatus,
         updateApplication,

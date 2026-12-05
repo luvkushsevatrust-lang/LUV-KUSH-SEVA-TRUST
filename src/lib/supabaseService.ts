@@ -863,6 +863,76 @@ export const SupabaseService = {
     }
   },
 
+  async updateKanyaVivahApplicationDetails(
+    id: string,
+    payload: {
+      fullName: string;
+      fatherOrHusbandName: string;
+      mobile: string;
+      aadhaarNumber?: string;
+      address: string;
+      village: string;
+      district: string;
+      state: string;
+      pinCode: string;
+      kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+    }
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('applications')
+        .select('raw_data')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (fetchErr) {
+        return { success: false, error: fetchErr.message };
+      }
+
+      const prevRaw = existing?.raw_data || {};
+      const prevKv = prevRaw.kanyaVivah || {};
+      const mergedKv = {
+        ...prevKv,
+        ...payload.kanyaVivah,
+      };
+      const nextRaw = {
+        ...prevRaw,
+        fullName: payload.fullName,
+        fatherOrHusbandName: payload.fatherOrHusbandName,
+        mobile: payload.mobile,
+        aadhaarNumber: payload.aadhaarNumber ?? prevRaw.aadhaarNumber,
+        address: payload.address,
+        village: payload.village,
+        district: payload.district,
+        state: payload.state,
+        pinCode: payload.pinCode,
+        kanyaVivah: mergedKv,
+      };
+
+      const { error: updateErr } = await supabase
+        .from('applications')
+        .update({
+          full_name: payload.fullName,
+          father_or_husband_name: payload.fatherOrHusbandName,
+          mobile: payload.mobile,
+          aadhaar_number: payload.aadhaarNumber || null,
+          address: payload.address,
+          district: payload.district,
+          state: payload.state,
+          pincode: payload.pinCode,
+          raw_data: nextRaw,
+        })
+        .eq('id', id);
+
+      if (updateErr) {
+        return { success: false, error: updateErr.message };
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Update failed' };
+    }
+  },
+
   async deleteApplication(id: string): Promise<boolean> {
     const res = await safeQuery(async () => {
       const { error } = await supabase.from('applications').delete().eq('id', id);

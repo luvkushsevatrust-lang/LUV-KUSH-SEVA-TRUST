@@ -207,12 +207,16 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
             <strong className="text-slate-900">{kv?.groomFatherName || '—'}</strong>
           </div>
           <div className="p-2 border-b border-slate-200">
-            <span className="text-slate-500">विवाह / निकाह तिथि: </span>
-            <strong className="font-mono text-rose-900">{formatDateIN(kv?.weddingDate)}</strong>
+            <span className="text-slate-500">वर की जन्म तिथि: </span>
+            <strong className="font-mono text-slate-900">{formatDateIN(kv?.groomDob)}</strong>
           </div>
-          <div className="p-2 sm:border-r border-b sm:border-b-0 border-slate-200">
+          <div className="p-2 sm:col-span-2 border-b border-slate-200">
             <span className="text-slate-500">वर का पता: </span>
             <strong className="text-slate-900">{kv?.groomAddress || '—'}</strong>
+          </div>
+          <div className="p-2 sm:border-r border-b sm:border-b-0 border-slate-200">
+            <span className="text-slate-500">विवाह / निकाह तिथि: </span>
+            <strong className="font-mono text-rose-900">{formatDateIN(kv?.weddingDate)}</strong>
           </div>
           <div className="p-2">
             <span className="text-slate-500">विवाह का स्थान: </span>

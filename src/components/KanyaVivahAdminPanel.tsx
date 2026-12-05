@@ -4,6 +4,7 @@ import { ApplicationStatus, ServiceApplication } from '../types';
 import { SupabaseService } from '../lib/supabaseService';
 import {
   PrintableKanyaVivahForm,
+  KANYA_VIVAH_ASSISTANCE_OPTIONS,
   KANYA_VIVAH_DOCUMENT_ITEMS,
 } from './PrintableKanyaVivahForm';
 import { PrintableKanyaVivahGiftCard } from './PrintableKanyaVivahGiftCard';
@@ -34,6 +35,7 @@ import {
   Gift,
   IndianRupee,
   Image as ImageIcon,
+  Pencil,
 } from 'lucide-react';
 
 export const KanyaVivahAdminPanel: React.FC = () => {
@@ -42,6 +44,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
     settings,
     language,
     updateKanyaVivahReview,
+    updateKanyaVivahDetails,
     deleteApplication,
     refreshApplications,
   } = useTrust();
@@ -53,7 +56,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   // View / Office Review modal state
   const [selectedApp, setSelectedApp] = useState<ServiceApplication | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
-  const [modalView, setModalView] = useState<'review' | 'form-print' | 'gift-card'>('review');
+  const [modalView, setModalView] = useState<'review' | 'edit-form' | 'form-print' | 'gift-card'>('review');
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
   const [exportActionBusy, setExportActionBusy] = useState<'print' | 'png' | 'pdf' | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -176,6 +179,81 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   const [savingReview, setSavingReview] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Full Filled Application Form Edit State
+  const [formEditData, setFormEditData] = useState({
+    applicationDate: '',
+    fullName: '',
+    fatherOrHusbandName: '',
+    mobile: '',
+    aadhaarNumber: '',
+    address: '',
+    village: '',
+    district: '',
+    state: 'बिहार',
+    pinCode: '',
+    occupation: '',
+    annualIncome: '',
+    brideName: '',
+    brideAadhaar: '',
+    brideDob: '',
+    brideAge: '',
+    groomName: '',
+    groomDob: '',
+    groomAge: '',
+    groomFatherName: '',
+    weddingDate: '',
+    groomAddress: '',
+    weddingVenue: '',
+    assistanceTypes: [] as string[],
+    documentChecklist: {
+      brideGroomId: false,
+      applicantIncomeRation: false,
+      weddingCardOrCertificate: false,
+      bankPassbook: false,
+    },
+    applicantSignatureText: '',
+  });
+  const [savingFormEdit, setSavingFormEdit] = useState(false);
+  const [formEditFeedback, setFormEditFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const hydrateFormEditState = (app: ServiceApplication) => {
+    const kv = app.kanyaVivah;
+    setFormEditData({
+      applicationDate: kv?.applicationDate || (app.submittedAt ? app.submittedAt.split('T')[0] : ''),
+      fullName: app.fullName || '',
+      fatherOrHusbandName: app.fatherOrHusbandName || '',
+      mobile: app.mobile || '',
+      aadhaarNumber: app.aadhaarNumber || '',
+      address: app.address || '',
+      village: app.village || '',
+      district: app.district || 'नालंदा',
+      state: app.state || 'बिहार',
+      pinCode: app.pinCode || '',
+      occupation: kv?.occupation || '',
+      annualIncome: kv?.annualIncome || '',
+      brideName: kv?.brideName || '',
+      brideAadhaar: kv?.brideAadhaar || '',
+      brideDob: kv?.brideDob || '',
+      brideAge: kv?.brideAge || '',
+      groomName: kv?.groomName || '',
+      groomDob: kv?.groomDob || '',
+      groomAge: kv?.groomAge || '',
+      groomFatherName: kv?.groomFatherName || '',
+      weddingDate: kv?.weddingDate || '',
+      groomAddress: kv?.groomAddress || '',
+      weddingVenue: kv?.weddingVenue || '',
+      assistanceTypes: Array.isArray(kv?.assistanceTypes) ? [...kv.assistanceTypes] : [],
+      documentChecklist: {
+        brideGroomId: Boolean(kv?.documentChecklist?.brideGroomId),
+        applicantIncomeRation: Boolean(kv?.documentChecklist?.applicantIncomeRation),
+        weddingCardOrCertificate: Boolean(kv?.documentChecklist?.weddingCardOrCertificate),
+        bankPassbook: Boolean(kv?.documentChecklist?.bankPassbook),
+      },
+      applicantSignatureText: kv?.applicantSignatureText || app.fullName || '',
+    });
+    setFormEditFeedback(null);
+  };
+
   // Safe Delete Modal
   const [deleteTarget, setDeleteTarget] = useState<ServiceApplication | null>(null);
 
@@ -223,7 +301,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
 
   const openAppModal = async (
     app: ServiceApplication,
-    initialView: 'review' | 'form-print' | 'gift-card' = 'review'
+    initialView: 'review' | 'edit-form' | 'form-print' | 'gift-card' = 'review'
   ) => {
     setSelectedApp(app);
     setModalView(initialView);
@@ -233,7 +311,9 @@ export const KanyaVivahAdminPanel: React.FC = () => {
     setEditApprovedAmount(
       app.kanyaVivah?.officeApprovedAmount ? String(app.kanyaVivah.officeApprovedAmount) : ''
     );
+    hydrateFormEditState(app);
     setReviewFeedback(null);
+    setExportNotice(null);
     setLoadingDetails(true);
     try {
       const full = await SupabaseService.fetchApplicationDetails(app.id);
@@ -249,9 +329,94 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         setEditApprovedAmount(
           merged.kanyaVivah?.officeApprovedAmount ? String(merged.kanyaVivah.officeApprovedAmount) : ''
         );
+        hydrateFormEditState(merged);
       }
     } finally {
       setLoadingDetails(false);
+    }
+  };
+
+  const handleSaveFormEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp || savingFormEdit) return;
+
+    if (!formEditData.fullName.trim() || !formEditData.brideName.trim() || !formEditData.groomName.trim()) {
+      setFormEditFeedback({
+        type: 'error',
+        text: 'कृपया आवेदक का नाम, वधू (कन्या) का नाम और वर का नाम अनिवार्य रूप से भरें।',
+      });
+      return;
+    }
+
+    setSavingFormEdit(true);
+    setFormEditFeedback(null);
+    try {
+      const kvUpdate = {
+        applicationDate: formEditData.applicationDate.trim(),
+        occupation: formEditData.occupation.trim(),
+        annualIncome: formEditData.annualIncome.trim(),
+        brideName: formEditData.brideName.trim(),
+        brideAadhaar: formEditData.brideAadhaar.trim(),
+        brideDob: formEditData.brideDob.trim(),
+        brideAge: formEditData.brideAge.trim(),
+        groomName: formEditData.groomName.trim(),
+        groomDob: formEditData.groomDob.trim(),
+        groomAge: formEditData.groomAge.trim(),
+        groomFatherName: formEditData.groomFatherName.trim(),
+        weddingDate: formEditData.weddingDate.trim(),
+        groomAddress: formEditData.groomAddress.trim(),
+        weddingVenue: formEditData.weddingVenue.trim(),
+        assistanceTypes: formEditData.assistanceTypes,
+        documentChecklist: formEditData.documentChecklist,
+        applicantSignatureText: formEditData.applicantSignatureText.trim() || formEditData.fullName.trim(),
+      };
+
+      const res = await updateKanyaVivahDetails(selectedApp.id, {
+        fullName: formEditData.fullName.trim(),
+        fatherOrHusbandName: formEditData.fatherOrHusbandName.trim(),
+        mobile: formEditData.mobile.trim(),
+        aadhaarNumber: formEditData.aadhaarNumber.trim(),
+        address: formEditData.address.trim(),
+        village: formEditData.village.trim(),
+        district: formEditData.district.trim(),
+        state: formEditData.state.trim() || 'बिहार',
+        pinCode: formEditData.pinCode.trim(),
+        kanyaVivah: kvUpdate,
+      });
+
+      setSelectedApp((prev) =>
+        prev
+          ? {
+              ...prev,
+              fullName: formEditData.fullName.trim(),
+              fatherOrHusbandName: formEditData.fatherOrHusbandName.trim(),
+              mobile: formEditData.mobile.trim(),
+              aadhaarNumber: formEditData.aadhaarNumber.trim(),
+              address: formEditData.address.trim(),
+              village: formEditData.village.trim(),
+              district: formEditData.district.trim(),
+              state: formEditData.state.trim() || 'बिहार',
+              pinCode: formEditData.pinCode.trim(),
+              kanyaVivah: {
+                ...(prev.kanyaVivah || {
+                  declarationAccepted: true,
+                }),
+                ...kvUpdate,
+                declarationAccepted: prev.kanyaVivah?.declarationAccepted ?? true,
+              },
+            }
+          : null
+      );
+
+      setReviewFeedback({
+        type: 'success',
+        text: res.success
+          ? 'आवेदन फॉर्म का विवरण सफलतापूर्वक अपडेट एवं सेव कर दिया गया है!'
+          : 'विवरण स्थानीय रूप से अपडेट हो गया है (Supabase सिंक की जांच करें)।',
+      });
+      setModalView('review');
+    } finally {
+      setSavingFormEdit(false);
     }
   };
 
@@ -639,6 +804,15 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                             <Eye className="w-3.5 h-3.5" />
                             <span>देखें / सत्यापित</span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => openAppModal(app, 'edit-form')}
+                            className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="आवेदन फॉर्म एडिट करें"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>एडिट</span>
+                          </button>
                           {(app.status === 'Approved' || app.status === 'Completed') &&
                             typeof kv?.officeApprovedAmount === 'number' &&
                             kv.officeApprovedAmount > 0 && (
@@ -706,6 +880,20 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-lg cursor-pointer"
                   >
                     सत्यापन फॉर्म पर लौटें
+                  </button>
+                )}
+
+                {modalView !== 'edit-form' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hydrateFormEditState(selectedApp);
+                      setModalView('edit-form');
+                    }}
+                    className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>फॉर्म एडिट करें</span>
                   </button>
                 )}
 
@@ -843,12 +1031,385 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     />
                   </div>
                 </div>
+              ) : modalView === 'edit-form' ? (
+                <form onSubmit={handleSaveFormEdit} className="no-print space-y-5">
+                  <div className="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-indigo-950 font-extrabold text-sm">
+                      <Pencil className="w-4 h-4 text-indigo-700" />
+                      <span>कन्या विवाह सहायता आवेदन फॉर्म एडिट करें ({selectedApp.id})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalView('review')}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
+                    >
+                      रद्द करें
+                    </button>
+                  </div>
+
+                  {formEditFeedback && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                        formEditFeedback.type === 'success'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                          : 'bg-red-100 text-red-900 border border-red-300'
+                      }`}
+                    >
+                      {formEditFeedback.type === 'success' ? (
+                        <CheckCircle className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{formEditFeedback.text}</span>
+                    </div>
+                  )}
+
+                  {/* Section 1: Applicant / Guardian Details */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <h4 className="text-xs sm:text-sm font-extrabold text-rose-900 border-b border-rose-100 pb-2">
+                      1. आवेदक / अभिभावक का विवरण
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">आवेदक का पूरा नाम *</label>
+                        <input
+                          type="text"
+                          required
+                          value={formEditData.fullName}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, fullName: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">पिता / पति का नाम</label>
+                        <input
+                          type="text"
+                          value={formEditData.fatherOrHusbandName}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, fatherOrHusbandName: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">मोबाइल नंबर</label>
+                        <input
+                          type="tel"
+                          value={formEditData.mobile}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, mobile: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">आवेदक आधार संख्या</label>
+                        <input
+                          type="text"
+                          value={formEditData.aadhaarNumber}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, aadhaarNumber: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">व्यवसाय (Occupation)</label>
+                        <input
+                          type="text"
+                          value={formEditData.occupation}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, occupation: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">परिवार की वार्षिक आय (₹)</label>
+                        <input
+                          type="text"
+                          value={formEditData.annualIncome}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, annualIncome: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">आवेदन दिनांक</label>
+                        <input
+                          type="date"
+                          value={formEditData.applicationDate}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, applicationDate: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">ग्राम / मोहल्ला</label>
+                        <input
+                          type="text"
+                          value={formEditData.village}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, village: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">जिला (District)</label>
+                        <input
+                          type="text"
+                          value={formEditData.district}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, district: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block font-bold text-slate-700 mb-1">पूरा पता (Address)</label>
+                        <input
+                          type="text"
+                          value={formEditData.address}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, address: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">पिन कोड (PIN Code)</label>
+                        <input
+                          type="text"
+                          value={formEditData.pinCode}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, pinCode: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Bride & Groom Details */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <h4 className="text-xs sm:text-sm font-extrabold text-rose-900 border-b border-rose-100 pb-2">
+                      2. वधू एवं वर का विवरण (विवाह जानकारी)
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वधू (कन्या) का नाम *</label>
+                        <input
+                          type="text"
+                          required
+                          value={formEditData.brideName}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, brideName: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वधू आधार संख्या</label>
+                        <input
+                          type="text"
+                          value={formEditData.brideAadhaar}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, brideAadhaar: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वधू की जन्म तिथि</label>
+                        <input
+                          type="date"
+                          value={formEditData.brideDob}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, brideDob: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वधू की उम्र (वर्ष)</label>
+                        <input
+                          type="text"
+                          value={formEditData.brideAge}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, brideAge: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वर का नाम *</label>
+                        <input
+                          type="text"
+                          required
+                          value={formEditData.groomName}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, groomName: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वर की जन्म तिथि</label>
+                        <input
+                          type="date"
+                          value={formEditData.groomDob}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, groomDob: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वर की उम्र (वर्ष)</label>
+                        <input
+                          type="text"
+                          value={formEditData.groomAge}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, groomAge: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">वर के पिता का नाम</label>
+                        <input
+                          type="text"
+                          value={formEditData.groomFatherName}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, groomFatherName: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">विवाह / निकाह तिथि</label>
+                        <input
+                          type="date"
+                          value={formEditData.weddingDate}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, weddingDate: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">आवेदक हस्ताक्षर (नाम)</label>
+                        <input
+                          type="text"
+                          value={formEditData.applicantSignatureText}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, applicantSignatureText: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">विवाह स्थान (Wedding Venue)</label>
+                          <input
+                            type="text"
+                            value={formEditData.weddingVenue}
+                            onChange={(e) => setFormEditData((p) => ({ ...p, weddingVenue: e.target.value }))}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">वर पक्ष का पता</label>
+                          <input
+                            type="text"
+                            value={formEditData.groomAddress}
+                            onChange={(e) => setFormEditData((p) => ({ ...p, groomAddress: e.target.value }))}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 3: Assistance Types & Document Checklist */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 text-xs">
+                    <h4 className="text-xs sm:text-sm font-extrabold text-rose-900 border-b border-rose-100 pb-2">
+                      3. अपेक्षित सहायता एवं संलग्न दस्तावेज़ चेकलिस्ट
+                    </h4>
+
+                    <div>
+                      <p className="font-bold text-slate-700 mb-2">अपेक्षित सहायता का प्रकार:</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {KANYA_VIVAH_ASSISTANCE_OPTIONS.map((opt) => {
+                          const checked = formEditData.assistanceTypes.includes(opt);
+                          return (
+                            <label
+                              key={opt}
+                              className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer font-semibold ${
+                                checked
+                                  ? 'bg-rose-50 border-rose-300 text-rose-950'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  setFormEditData((p) => ({
+                                    ...p,
+                                    assistanceTypes: e.target.checked
+                                      ? [...p.assistanceTypes, opt]
+                                      : p.assistanceTypes.filter((x) => x !== opt),
+                                  }));
+                                }}
+                                className="rounded text-rose-700"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="font-bold text-slate-700 mb-2">संलग्न दस्तावेज़ चेकलिस्ट:</p>
+                      <div className="space-y-1.5">
+                        {KANYA_VIVAH_DOCUMENT_ITEMS.map((item) => (
+                          <label
+                            key={item.key}
+                            className="flex items-start gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={formEditData.documentChecklist[item.key]}
+                              onChange={(e) =>
+                                setFormEditData((p) => ({
+                                  ...p,
+                                  documentChecklist: {
+                                    ...p.documentChecklist,
+                                    [item.key]: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="mt-0.5 rounded text-indigo-700"
+                            />
+                            <span className="text-slate-700 font-medium">{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Save / Cancel Footer */}
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setModalView('review')}
+                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm rounded-xl cursor-pointer"
+                    >
+                      रद्द करें
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingFormEdit}
+                      className="px-6 py-2.5 bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                    >
+                      {savingFormEdit ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      <span>{savingFormEdit ? 'सेव हो रहा है...' : 'फॉर्म बदलाव सेव करें'}</span>
+                    </button>
+                  </div>
+                </form>
               ) : modalView === 'form-print' ? (
-                <div ref={printableFormRef}>
-                  <PrintableKanyaVivahForm
-                    application={selectedApp}
-                    logoUrl={settings.logoUrl}
-                  />
+                <div className="space-y-3">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2">
+                    <span className="text-xs font-bold text-slate-700">
+                      आधिकारिक भरा हुआ आवेदन पत्र प्रीव्यू
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hydrateFormEditState(selectedApp);
+                        setModalView('edit-form');
+                      }}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>इस फॉर्म को एडिट करें</span>
+                    </button>
+                  </div>
+                  <div ref={printableFormRef}>
+                    <PrintableKanyaVivahForm
+                      application={selectedApp}
+                      logoUrl={settings.logoUrl}
+                    />
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1054,11 +1615,30 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     )}
 
                   {/* Full Filled Official Form Preview */}
-                  <div ref={printableFormRef}>
-                    <PrintableKanyaVivahForm
-                      application={selectedApp}
-                      logoUrl={settings.logoUrl}
-                    />
+                  <div className="space-y-2.5">
+                    <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-indigo-50/80 border border-indigo-200 rounded-xl px-4 py-2.5">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-950">
+                        <FileText className="w-4 h-4 text-indigo-700" />
+                        <span>भरा हुआ कन्या विवाह आवेदन पत्र (Filled Application Form)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hydrateFormEditState(selectedApp);
+                          setModalView('edit-form');
+                        }}
+                        className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-lg inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>आवेदन फॉर्म एडिट करें</span>
+                      </button>
+                    </div>
+                    <div ref={printableFormRef}>
+                      <PrintableKanyaVivahForm
+                        application={selectedApp}
+                        logoUrl={settings.logoUrl}
+                      />
+                    </div>
                   </div>
                 </>
               )}

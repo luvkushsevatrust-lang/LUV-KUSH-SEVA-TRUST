@@ -38,6 +38,7 @@ export interface KanyaVivahDetails {
   brideDob: string;
   brideAge: string;
   groomName: string;
+  groomDob?: string;
   groomAge: string;
   groomFatherName: string;
   weddingDate: string;
