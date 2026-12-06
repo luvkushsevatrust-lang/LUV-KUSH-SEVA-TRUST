@@ -875,7 +875,9 @@ export const SupabaseService = {
       district: string;
       state: string;
       pinCode: string;
+      description?: string;
       kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+      kanyaVivahDocs?: ServiceApplication['kanyaVivahDocs'];
     }
   ): Promise<{ success: boolean; error?: string }> {
     try {
@@ -895,6 +897,8 @@ export const SupabaseService = {
         ...prevKv,
         ...payload.kanyaVivah,
       };
+      const nextDocs =
+        payload.kanyaVivahDocs !== undefined ? payload.kanyaVivahDocs : prevRaw.kanyaVivahDocs;
       const nextRaw = {
         ...prevRaw,
         fullName: payload.fullName,
@@ -906,7 +910,9 @@ export const SupabaseService = {
         district: payload.district,
         state: payload.state,
         pinCode: payload.pinCode,
+        ...(payload.description !== undefined ? { description: payload.description } : {}),
         kanyaVivah: mergedKv,
+        ...(nextDocs !== undefined ? { kanyaVivahDocs: nextDocs } : {}),
       };
 
       const { error: updateErr } = await supabase

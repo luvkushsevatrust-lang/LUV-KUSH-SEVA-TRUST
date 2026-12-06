@@ -129,6 +129,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<
     'overview' | 'applications' | 'kanya_vivah' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
   >('overview');
+  const [pendingKanyaVivahEditId, setPendingKanyaVivahEditId] = useState<string | null>(null);
 
   const [copiedSql, setCopiedSql] = useState(false);
   const [isManualSyncing, setIsManualSyncing] = useState(false);
@@ -884,6 +885,11 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   const handleOpenEditApp = async (app: ServiceApplication) => {
+    if (app.serviceCategory === 'kanya_vivah') {
+      setPendingKanyaVivahEditId(app.id);
+      setActiveTab('kanya_vivah');
+      return;
+    }
     setEditingApp(app);
     setEditAppFullName(app.fullName || '');
     setEditAppFather(app.fatherOrHusbandName || '');
@@ -4644,7 +4650,10 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 12: KANYA VIVAH SAHAYATA APPLICATIONS */}
       {activeTab === 'kanya_vivah' && (
-        <KanyaVivahAdminPanel />
+        <KanyaVivahAdminPanel
+          initialEditAppId={pendingKanyaVivahEditId}
+          onInitialEditConsumed={() => setPendingKanyaVivahEditId(null)}
+        />
       )}
 
       {/* ========================================================

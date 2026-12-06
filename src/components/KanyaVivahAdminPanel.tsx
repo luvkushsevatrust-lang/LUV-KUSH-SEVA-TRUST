@@ -1,6 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTrust } from '../context/TrustContext';
-import { ApplicationStatus, ServiceApplication } from '../types';
+import { ApplicationStatus, KanyaVivahDocs, ServiceApplication } from '../types';
 import { SupabaseService } from '../lib/supabaseService';
 import {
   PrintableKanyaVivahForm,
@@ -8,6 +8,7 @@ import {
   KANYA_VIVAH_DOCUMENT_ITEMS,
 } from './PrintableKanyaVivahForm';
 import { PrintableKanyaVivahGiftCard } from './PrintableKanyaVivahGiftCard';
+import { compressImageFile } from '../utils/imageCompressor';
 import {
   downloadKanyaVivahGiftCardPdf,
   downloadKanyaVivahGiftCardPng,
@@ -36,9 +37,31 @@ import {
   IndianRupee,
   Image as ImageIcon,
   Pencil,
+  Upload,
 } from 'lucide-react';
 
-export const KanyaVivahAdminPanel: React.FC = () => {
+function calculateAgeFromDobAdmin(dobStr: string): string {
+  if (!dobStr) return '';
+  const dob = new Date(dobStr);
+  if (Number.isNaN(dob.getTime())) return '';
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age >= 0 ? String(age) : '';
+}
+
+interface KanyaVivahAdminPanelProps {
+  initialEditAppId?: string | null;
+  onInitialEditConsumed?: () => void;
+}
+
+export const KanyaVivahAdminPanel: React.FC<KanyaVivahAdminPanelProps> = ({
+  initialEditAppId,
+  onInitialEditConsumed,
+}) => {
   const {
     applications,
     settings,
@@ -215,6 +238,9 @@ export const KanyaVivahAdminPanel: React.FC = () => {
   });
   const [savingFormEdit, setSavingFormEdit] = useState(false);
   const [formEditFeedback, setFormEditFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [editDocs, setEditDocs] = useState<KanyaVivahDocs>({});
+  const [docsModified, setDocsModified] = useState(false);
+  const [uploadingEditDocKey, setUploadingEditDocKey] = useState<string | null>(null);
 
   const hydrateFormEditState = (app: ServiceApplication) => {
     const kv = app.kanyaVivah;
@@ -251,7 +277,57 @@ export const KanyaVivahAdminPanel: React.FC = () => {
       },
       applicantSignatureText: kv?.applicantSignatureText || app.fullName || '',
     });
+    setEditDocs(app.kanyaVivahDocs ? { ...app.kanyaVivahDocs } : {});
+    setDocsModified(false);
     setFormEditFeedback(null);
+  };
+
+  const handleEditDocUpload = async (
+    docKey: keyof KanyaVivahDocs,
+    e: React.ChangeEvent<HTMLInputElement>,
+    checklistKey?: keyof typeof formEditData.documentChecklist
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setFormEditFeedback({
+        type: 'error',
+        text: 'कृपया दस्तावेज़ / हस्ताक्षर के लिए केवल फोटो (JPG/PNG) चुनें।',
+      });
+      return;
+    }
+    setUploadingEditDocKey(docKey);
+    setFormEditFeedback(null);
+    try {
+      const compressed = await compressImageFile(file, 800, 600, 0.72, 75 * 1024);
+      if (compressed) {
+        setEditDocs((prev) => ({ ...prev, [docKey]: compressed }));
+        setDocsModified(true);
+        if (checklistKey) {
+          setFormEditData((prev) => ({
+            ...prev,
+            documentChecklist: { ...prev.documentChecklist, [checklistKey]: true },
+          }));
+        }
+      }
+    } catch {
+      setFormEditFeedback({
+        type: 'error',
+        text: 'फोटो अपलोड करने में समस्या आई। कृपया पुनः प्रयास करें।',
+      });
+    } finally {
+      setUploadingEditDocKey(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveEditDoc = (docKey: keyof KanyaVivahDocs) => {
+    setEditDocs((prev) => {
+      const next = { ...prev };
+      delete next[docKey];
+      return next;
+    });
+    setDocsModified(true);
   };
 
   // Safe Delete Modal
@@ -371,6 +447,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         applicantSignatureText: formEditData.applicantSignatureText.trim() || formEditData.fullName.trim(),
       };
 
+      const cleanDocs: KanyaVivahDocs = {};
+      (Object.keys(editDocs) as Array<keyof KanyaVivahDocs>).forEach((k) => {
+        if (editDocs[k]) cleanDocs[k] = editDocs[k];
+      });
+      const updatedDescription = `वधू: ${formEditData.brideName.trim()} (${formEditData.brideAge.trim() || '—'} वर्ष) | वर: ${formEditData.groomName.trim()} (${formEditData.groomAge.trim() || '—'} वर्ष) | विवाह तिथि: ${formEditData.weddingDate.trim() || '—'} | सहायता: ${formEditData.assistanceTypes.join(', ')}`;
+
       const res = await updateKanyaVivahDetails(selectedApp.id, {
         fullName: formEditData.fullName.trim(),
         fatherOrHusbandName: formEditData.fatherOrHusbandName.trim(),
@@ -381,7 +463,9 @@ export const KanyaVivahAdminPanel: React.FC = () => {
         district: formEditData.district.trim(),
         state: formEditData.state.trim() || 'बिहार',
         pinCode: formEditData.pinCode.trim(),
+        description: updatedDescription,
         kanyaVivah: kvUpdate,
+        ...(docsModified ? { kanyaVivahDocs: cleanDocs } : {}),
       });
 
       setSelectedApp((prev) =>
@@ -397,6 +481,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
               district: formEditData.district.trim(),
               state: formEditData.state.trim() || 'बिहार',
               pinCode: formEditData.pinCode.trim(),
+              description: updatedDescription,
               kanyaVivah: {
                 ...(prev.kanyaVivah || {
                   declarationAccepted: true,
@@ -404,6 +489,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                 ...kvUpdate,
                 declarationAccepted: prev.kanyaVivah?.declarationAccepted ?? true,
               },
+              ...(docsModified ? { kanyaVivahDocs: cleanDocs } : {}),
             }
           : null
       );
@@ -411,7 +497,7 @@ export const KanyaVivahAdminPanel: React.FC = () => {
       setReviewFeedback({
         type: 'success',
         text: res.success
-          ? 'आवेदन फॉर्म का विवरण सफलतापूर्वक अपडेट एवं सेव कर दिया गया है!'
+          ? 'आवेदन फॉर्म और दस्तावेज़ का विवरण सफलतापूर्वक अपडेट एवं सेव कर दिया गया है!'
           : 'विवरण स्थानीय रूप से अपडेट हो गया है (Supabase सिंक की जांच करें)।',
       });
       setModalView('review');
@@ -419,6 +505,15 @@ export const KanyaVivahAdminPanel: React.FC = () => {
       setSavingFormEdit(false);
     }
   };
+
+  useEffect(() => {
+    if (!initialEditAppId) return;
+    const match = kanyaVivahApps.find((a) => a.id === initialEditAppId);
+    if (match) {
+      openAppModal(match, 'edit-form');
+      onInitialEditConsumed?.();
+    }
+  }, [initialEditAppId, kanyaVivahApps]);
 
   const handleSaveOfficeReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1152,12 +1247,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
-                      <div className="sm:col-span-2">
-                        <label className="block font-bold text-slate-700 mb-1">पूरा पता (Address)</label>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">राज्य (State)</label>
                         <input
                           type="text"
-                          value={formEditData.address}
-                          onChange={(e) => setFormEditData((p) => ({ ...p, address: e.target.value }))}
+                          value={formEditData.state}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, state: e.target.value }))}
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
@@ -1165,9 +1260,21 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         <label className="block font-bold text-slate-700 mb-1">पिन कोड (PIN Code)</label>
                         <input
                           type="text"
+                          maxLength={6}
                           value={formEditData.pinCode}
-                          onChange={(e) => setFormEditData((p) => ({ ...p, pinCode: e.target.value }))}
+                          onChange={(e) =>
+                            setFormEditData((p) => ({ ...p, pinCode: e.target.value.replace(/\D/g, '') }))
+                          }
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 lg:col-span-3">
+                        <label className="block font-bold text-slate-700 mb-1">पूरा पता (Address)</label>
+                        <input
+                          type="text"
+                          value={formEditData.address}
+                          onChange={(e) => setFormEditData((p) => ({ ...p, address: e.target.value }))}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -1193,8 +1300,14 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         <label className="block font-bold text-slate-700 mb-1">वधू आधार संख्या</label>
                         <input
                           type="text"
+                          maxLength={12}
                           value={formEditData.brideAadhaar}
-                          onChange={(e) => setFormEditData((p) => ({ ...p, brideAadhaar: e.target.value }))}
+                          onChange={(e) =>
+                            setFormEditData((p) => ({
+                              ...p,
+                              brideAadhaar: e.target.value.replace(/\D/g, ''),
+                            }))
+                          }
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
@@ -1203,7 +1316,15 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         <input
                           type="date"
                           value={formEditData.brideDob}
-                          onChange={(e) => setFormEditData((p) => ({ ...p, brideDob: e.target.value }))}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const age = calculateAgeFromDobAdmin(val);
+                            setFormEditData((p) => ({
+                              ...p,
+                              brideDob: val,
+                              ...(age ? { brideAge: age } : {}),
+                            }));
+                          }}
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
@@ -1231,7 +1352,15 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         <input
                           type="date"
                           value={formEditData.groomDob}
-                          onChange={(e) => setFormEditData((p) => ({ ...p, groomDob: e.target.value }))}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const age = calculateAgeFromDobAdmin(val);
+                            setFormEditData((p) => ({
+                              ...p,
+                              groomDob: val,
+                              ...(age ? { groomAge: age } : {}),
+                            }));
+                          }}
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
@@ -1254,12 +1383,12 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block font-bold text-slate-700 mb-1">विवाह / निकाह तिथि</label>
+                        <label className="block font-bold text-rose-900 mb-1">विवाह / निकाह तिथि</label>
                         <input
                           type="date"
                           value={formEditData.weddingDate}
                           onChange={(e) => setFormEditData((p) => ({ ...p, weddingDate: e.target.value }))}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                          className="w-full px-3 py-2 border-2 border-rose-300 bg-rose-50/40 rounded-xl font-mono font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -1294,10 +1423,10 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Section 3: Assistance Types & Document Checklist */}
+                  {/* Section 3: Assistance Types, Document Checklist & Uploaded Photos Edit */}
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 text-xs">
                     <h4 className="text-xs sm:text-sm font-extrabold text-rose-900 border-b border-rose-100 pb-2">
-                      3. अपेक्षित सहायता एवं संलग्न दस्तावेज़ चेकलिस्ट
+                      3. अपेक्षित सहायता, दस्तावेज़ चेकलिस्ट एवं अपलोड किए गए फोटो सुधारें
                     </h4>
 
                     <div>
@@ -1335,30 +1464,126 @@ export const KanyaVivahAdminPanel: React.FC = () => {
                     </div>
 
                     <div>
-                      <p className="font-bold text-slate-700 mb-2">संलग्न दस्तावेज़ चेकलिस्ट:</p>
-                      <div className="space-y-1.5">
-                        {KANYA_VIVAH_DOCUMENT_ITEMS.map((item) => (
-                          <label
-                            key={item.key}
-                            className="flex items-start gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={formEditData.documentChecklist[item.key]}
-                              onChange={(e) =>
-                                setFormEditData((p) => ({
-                                  ...p,
-                                  documentChecklist: {
-                                    ...p.documentChecklist,
-                                    [item.key]: e.target.checked,
-                                  },
-                                }))
-                              }
-                              className="mt-0.5 rounded text-indigo-700"
-                            />
-                            <span className="text-slate-700 font-medium">{item.label}</span>
-                          </label>
-                        ))}
+                      <p className="font-bold text-slate-700 mb-2">
+                        संलग्न दस्तावेज़ चेकलिस्ट एवं फोटो (गलत दस्तावेज़ बदलें या नया अपलोड करें):
+                      </p>
+                      <div className="space-y-2">
+                        {KANYA_VIVAH_DOCUMENT_ITEMS.map((item) => {
+                          const docUrl = editDocs[item.docKey];
+                          const isBusy = uploadingEditDocKey === item.docKey;
+                          return (
+                            <div
+                              key={item.key}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                            >
+                              <label className="flex items-start gap-2 cursor-pointer flex-1">
+                                <input
+                                  type="checkbox"
+                                  checked={formEditData.documentChecklist[item.key]}
+                                  onChange={(e) =>
+                                    setFormEditData((p) => ({
+                                      ...p,
+                                      documentChecklist: {
+                                        ...p.documentChecklist,
+                                        [item.key]: e.target.checked,
+                                      },
+                                    }))
+                                  }
+                                  className="mt-0.5 rounded text-indigo-700 shrink-0"
+                                />
+                                <span className="text-slate-700 font-medium">{item.label}</span>
+                              </label>
+                              <div className="flex items-center gap-2 shrink-0 pl-6 sm:pl-0">
+                                {docUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLightboxImage({ url: docUrl, title: item.label })}
+                                    className="w-9 h-9 rounded-lg border border-emerald-300 overflow-hidden bg-white cursor-pointer shrink-0"
+                                    title="दस्तावेज़ बड़ा देखें"
+                                  >
+                                    <img src={docUrl} alt={item.label} className="w-full h-full object-cover" />
+                                  </button>
+                                )}
+                                <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 text-slate-700 text-[11px] font-bold rounded-lg cursor-pointer">
+                                  {isBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-700" />
+                                  ) : (
+                                    <Upload className="w-3.5 h-3.5 text-indigo-700" />
+                                  )}
+                                  <span>{docUrl ? 'फोटो बदलें' : 'फोटो अपलोड'}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => handleEditDocUpload(item.docKey, e, item.key)}
+                                    className="hidden"
+                                  />
+                                </label>
+                                {docUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveEditDoc(item.docKey)}
+                                    className="p-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg cursor-pointer"
+                                    title="फोटो हटाएं"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        {/* Applicant Signature Image Replace / Upload */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                          <div className="font-bold text-amber-950">
+                            आवेदक के हस्ताक्षर / अंगूठे के निशान की फोटो
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {editDocs.signatureUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxImage({
+                                    url: editDocs.signatureUrl!,
+                                    title: 'आवेदक के हस्ताक्षर / अंगूठे का निशान',
+                                  })
+                                }
+                                className="h-9 px-2 rounded-lg border border-emerald-300 bg-white flex items-center cursor-pointer"
+                                title="हस्ताक्षर बड़ा देखें"
+                              >
+                                <img
+                                  src={editDocs.signatureUrl}
+                                  alt="Signature"
+                                  className="max-h-7 max-w-20 object-contain"
+                                />
+                              </button>
+                            )}
+                            <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 text-slate-700 text-[11px] font-bold rounded-lg cursor-pointer">
+                              {uploadingEditDocKey === 'signatureUrl' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-700" />
+                              ) : (
+                                <Upload className="w-3.5 h-3.5 text-indigo-700" />
+                              )}
+                              <span>{editDocs.signatureUrl ? 'हस्ताक्षर बदलें' : 'हस्ताक्षर अपलोड'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleEditDocUpload('signatureUrl', e)}
+                                className="hidden"
+                              />
+                            </label>
+                            {editDocs.signatureUrl && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveEditDoc('signatureUrl')}
+                                className="p-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg cursor-pointer"
+                                title="हस्ताक्षर फोटो हटाएं"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>

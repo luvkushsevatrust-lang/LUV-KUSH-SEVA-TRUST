@@ -83,7 +83,9 @@ interface TrustContextType {
       district: string;
       state: string;
       pinCode: string;
+      description?: string;
       kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+      kanyaVivahDocs?: ServiceApplication['kanyaVivahDocs'];
     }
   ) => Promise<{ success: boolean; error?: string }>;
   refreshApplications: () => Promise<void>;
@@ -1060,7 +1062,9 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       district: string;
       state: string;
       pinCode: string;
+      description?: string;
       kanyaVivah: Partial<NonNullable<ServiceApplication['kanyaVivah']>>;
+      kanyaVivahDocs?: ServiceApplication['kanyaVivahDocs'];
     }
   ): Promise<{ success: boolean; error?: string }> => {
     const res = await SupabaseService.updateKanyaVivahApplicationDetails(id, payload);
@@ -1078,6 +1082,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           district: payload.district,
           state: payload.state,
           pinCode: payload.pinCode,
+          ...(payload.description !== undefined ? { description: payload.description } : {}),
           kanyaVivah: {
             applicationDate: app.kanyaVivah?.applicationDate || new Date().toISOString().split('T')[0],
             annualIncome: app.kanyaVivah?.annualIncome || '',
@@ -1087,6 +1092,7 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             brideDob: app.kanyaVivah?.brideDob || '',
             brideAge: app.kanyaVivah?.brideAge || '',
             groomName: app.kanyaVivah?.groomName || '',
+            groomDob: app.kanyaVivah?.groomDob || '',
             groomAge: app.kanyaVivah?.groomAge || '',
             groomFatherName: app.kanyaVivah?.groomFatherName || '',
             weddingDate: app.kanyaVivah?.weddingDate || '',
