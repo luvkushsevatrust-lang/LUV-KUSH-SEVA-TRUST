@@ -1019,6 +1019,14 @@ export const ID_CARD_CATEGORY_CONFIG: Record<
     headerBg: string;
   }
 > = {
+  chairperson: {
+    titleHi: 'संस्थापक एवं अध्यक्ष पहचान पत्र',
+    titleEn: 'Founder & Chairperson ID Card',
+    color: 'amber',
+    badgeClass: 'bg-amber-100 text-amber-950 border-amber-400',
+    cardBorder: 'border-amber-600',
+    headerBg: 'bg-gradient-to-r from-[#7f1d1d] via-[#991b1b] to-[#7c2d12]',
+  },
   orphanage: {
     titleHi: 'अनाथ आश्रम पहचान पत्र',
     titleEn: 'Orphanage ID Card',

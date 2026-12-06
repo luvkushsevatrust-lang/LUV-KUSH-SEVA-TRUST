@@ -1,7 +1,7 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { IdCard, MembershipApplication, ServiceApplication } from '../types';
-import { TRUST_EMBLEM_LOGO, resolveAssetUrl } from '../assets';
+import { TRUST_EMBLEM_LOGO, CHAIRPERSON_PHOTO, resolveAssetUrl } from '../assets';
 
 /**
  * Returns a clean, official passport photo for any ID card.
@@ -432,9 +432,9 @@ export async function renderIdCardSideToCanvas(
     roundRect(ctx, WIDTH - 170, 60, 135, 34, 17);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
-    ctx.font = '900 16px sans-serif';
+    ctx.font = '900 15px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText((card.cardType || 'ID CARD').toUpperCase(), WIDTH - 102, 83);
+    ctx.fillText((card.cardType || 'ID CARD').toUpperCase(), WIDTH - 102, 83, 122);
 
     // 3. Category Navy Blue Bar
     ctx.fillStyle = '#091e42';
@@ -480,7 +480,7 @@ export async function renderIdCardSideToCanvas(
       const drawW = iw * scale;
       const drawH = ih * scale;
       const drawX = photoX + (photoW - drawW) / 2;
-      const drawY = photoY + (photoH - drawH) / 2;
+      const drawY = photoY + (photoH - drawH) * 0.22;
       ctx.drawImage(photoImg, drawX, drawY, drawW, drawH);
     }
 
@@ -523,30 +523,49 @@ export async function renderIdCardSideToCanvas(
     ctx.fillRect(detailsX, currY, 680, 2);
     currY += 28;
 
-    // 2-Column Info Table
+    // 2-Column Info Table (wider Column 1 for full names/roles, dedicated Column 2 for DOB/Mobile)
     const col1X = detailsX;
-    const col2X = detailsX + 350;
+    const col2X = detailsX + 420;
+    const col1MaxW = 398;
+    const col2MaxW = WIDTH - col2X - 30;
 
-    const drawField = (label: string, val: string, x: number, y: number, isRed = false) => {
+    const drawField = (
+      label: string,
+      val: string,
+      x: number,
+      y: number,
+      maxWidth: number,
+      isRed = false
+    ) => {
       ctx.fillStyle = '#64748b';
       ctx.font = '600 14px sans-serif';
-      ctx.fillText(label, x, y);
+      ctx.fillText(label, x, y, maxWidth);
+
+      const textVal = val || '—';
+      const fontFamily = isRed ? 'monospace' : 'sans-serif';
+      let fontSize = 18;
+      ctx.font = `bold ${fontSize}px ${fontFamily}`;
+      while (fontSize > 13 && ctx.measureText(textVal).width > maxWidth) {
+        fontSize -= 1;
+        ctx.font = `bold ${fontSize}px ${fontFamily}`;
+      }
       ctx.fillStyle = isRed ? '#b91c1c' : '#1e293b';
-      ctx.font = isRed ? 'bold 18px monospace' : 'bold 18px sans-serif';
-      ctx.fillText(val || '—', x, y + 24);
+      ctx.fillText(textVal, x, y + 24, maxWidth);
     };
 
     drawField(
       language === 'en' ? "Father's / Husband's Name:" : 'पिता / पति का नाम:',
       card.fatherOrHusbandName,
       col1X,
-      currY
+      currY,
+      col1MaxW
     );
     drawField(
       language === 'en' ? 'Date of Birth (DOB):' : 'जन्म तिथि (DOB):',
       card.dob,
       col2X,
-      currY
+      currY,
+      col2MaxW
     );
     currY += 56;
 
@@ -554,21 +573,24 @@ export async function renderIdCardSideToCanvas(
       language === 'en' ? 'Class / Category / Role:' : 'कक्षा / श्रेणी / पद:',
       card.roleOrClass || card.gender,
       col1X,
-      currY
+      currY,
+      col1MaxW
     );
     drawField(
       language === 'en' ? 'Mobile Number:' : 'मोबाइल नंबर:',
       card.mobile,
       col2X,
-      currY
+      currY,
+      col2MaxW
     );
     currY += 56;
 
     drawField(
-      language === 'en' ? 'Registration No. (Reg. ID):' : 'पंजीयन संख्या (Reg. No.):',
+      language === 'en' ? 'Registration No. (Reg. ID):' : 'पंजीयन संख्या (Reg. ID):',
       card.registrationNumber,
       col1X,
       currY,
+      col1MaxW + col2MaxW,
       true
     );
 
@@ -2545,6 +2567,65 @@ export function buildMemberIdCard(member: MembershipApplication): IdCard {
     verificationCode:
       member.razorpayPaymentId || member.receiptNumber || member.membershipNumber || member.id,
     createdAt: member.createdAt || issueIso,
+  };
+}
+
+export interface ChairpersonIdCardOverrides {
+  cardNumber?: string;
+  fullName?: string;
+  fatherOrHusbandName?: string;
+  dob?: string;
+  bloodGroup?: string;
+  mobile?: string;
+  address?: string;
+  roleOrClass?: string;
+  photoUrl?: string;
+  issueDate?: string;
+}
+
+/**
+ * Builds the official Lifetime Founder & Chairperson CR80 ID Card payload
+ * for Satyendra Kumar (Founder & Chairperson, Luv Kush Seva Trust).
+ */
+export function buildChairpersonIdCard(
+  settings?: any,
+  overrides?: ChairpersonIdCardOverrides
+): IdCard {
+  const regNo = settings?.registrationNumber || 'BR/2026/1161821';
+  const cardNumber = overrides?.cardNumber?.trim() || 'LKST-CHAIR-001';
+  const phone = overrides?.mobile?.trim() || settings?.phone || '9470635412';
+
+  return {
+    id: 'idc-founder-chairperson',
+    cardNumber,
+    sourceType: 'chairperson',
+    sourceId: 'LKST-FOUNDER-001',
+    registrationNumber: regNo,
+    fullName: overrides?.fullName?.trim() || settings?.chairpersonName || 'सत्येन्द्र कुमार',
+    fatherOrHusbandName: overrides?.fatherOrHusbandName?.trim() || 'Late Rambriksh Yadav',
+    dob: overrides?.dob?.trim() || '20/05/1989',
+    gender: 'Male',
+    mobile: phone,
+    emergencyContact: phone,
+    bloodGroup: overrides?.bloodGroup?.trim() || '',
+    address:
+      overrides?.address?.trim() ||
+      settings?.address ||
+      'राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा, बिहार',
+    district: 'नालंदा',
+    state: 'बिहार',
+    pinCode: '803116',
+    photoUrl: overrides?.photoUrl?.trim() || settings?.chairpersonPhotoUrl || CHAIRPERSON_PHOTO,
+    category: 'chairperson',
+    categoryLabelHi: 'संस्थापक एवं अध्यक्ष पहचान पत्र',
+    categoryLabelEn: 'FOUNDER & CHAIRPERSON ID CARD',
+    cardType: 'CHAIRPERSON',
+    roleOrClass: overrides?.roleOrClass?.trim() || 'संस्थापक एवं अध्यक्ष (Founder & Chairperson)',
+    status: 'Active',
+    issueDate: overrides?.issueDate?.trim() || '2026-01-01',
+    validTill: 'आजीवन (Lifetime)',
+    verificationCode: `LKST-FOUNDER-${regNo.replace(/[^A-Za-z0-9]/g, '')}`,
+    createdAt: '2026-01-01T00:00:00.000Z',
   };
 }
 

@@ -596,28 +596,28 @@ export const PrintableIdCard: React.FC<PrintableIdCardProps> = ({ card, onClose 
                       </h4>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-x-1.5 gap-y-0.5 text-[7.5px]">
-                      <div>
+                    <div className="grid grid-cols-[1.35fr_0.9fr] gap-x-2 gap-y-0.5 text-[7.5px]">
+                      <div className="min-w-0">
                         <span className="text-[6.5px] text-slate-400 block">{t.idCard.fatherHusband}:</span>
                         <span className="font-semibold text-slate-800 truncate block">
                           {card.fatherOrHusbandName}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[6.5px] text-slate-400 block">{t.idCard.dobLabel}:</span>
-                        <span className="font-mono font-semibold text-slate-800 block">
+                        <span className="font-mono font-semibold text-slate-800 block whitespace-nowrap">
                           {card.dob}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[6.5px] text-slate-400 block">{t.idCard.categoryLabel}:</span>
                         <span className="font-semibold text-blue-900 block truncate">
                           {card.roleOrClass || card.gender}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[6.5px] text-slate-400 block">{t.idCard.mobileLabel}:</span>
-                        <span className="font-mono font-semibold text-slate-800 block">
+                        <span className="font-mono font-semibold text-slate-800 block whitespace-nowrap">
                           {card.mobile}
                         </span>
                       </div>

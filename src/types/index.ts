@@ -96,7 +96,8 @@ export type IdCardCategory =
   | 'volunteer' // Volunteer ID Card (स्वयंसेवक पहचान पत्र)
   | 'student' // Student ID Card (विद्यार्थी पहचान पत्र)
   | 'beneficiary' // Beneficiary ID Card (सामान्य लाभार्थी पहचान पत्र)
-  | 'membership'; // Life Member ID Card (आजीवन सदस्य पहचान पत्र)
+  | 'membership' // Life Member ID Card (आजीवन सदस्य पहचान पत्र)
+  | 'chairperson'; // Founder & Chairperson ID Card (संस्थापक एवं अध्यक्ष पहचान पत्र)
 
 export type IdCardStatus =
   | 'Pending'
@@ -109,7 +110,7 @@ export type IdCardStatus =
 export interface IdCard {
   id: string; // e.g. LKST-IDC-001
   cardNumber: string; // Unique ID Card Number: LKST-2026-000001
-  sourceType: 'application' | 'student' | 'volunteer' | 'membership';
+  sourceType: 'application' | 'student' | 'volunteer' | 'membership' | 'chairperson';
   sourceId: string; // ID of application, student, volunteer, or membership
   registrationNumber: string; // Registration/Application ID
 

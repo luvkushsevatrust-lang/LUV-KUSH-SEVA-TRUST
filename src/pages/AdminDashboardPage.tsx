@@ -77,6 +77,12 @@ import {
 } from '../assets';
 import { SUPABASE_PROJECT_ID, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabase';
 import { compressImageFile } from '../utils/imageCompressor';
+import {
+  buildChairpersonIdCard,
+  downloadIdCardDirectImage,
+  downloadIdCardDirectPdf,
+  ChairpersonIdCardOverrides,
+} from '../utils/idCardHelper';
 
 export const AdminDashboardPage: React.FC = () => {
   const {
@@ -130,6 +136,96 @@ export const AdminDashboardPage: React.FC = () => {
     'overview' | 'applications' | 'kanya_vivah' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
   >('overview');
   const [pendingKanyaVivahEditId, setPendingKanyaVivahEditId] = useState<string | null>(null);
+
+  // Founder & Chairperson (Satyendra Kumar) Official ID Card state
+  const [chairpersonIdOverrides, setChairpersonIdOverrides] = useState<ChairpersonIdCardOverrides>(() => {
+    try {
+      const saved = localStorage.getItem('lkst_chairperson_id_overrides');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showChairpersonIdEdit, setShowChairpersonIdEdit] = useState(false);
+  const [chairIdDraft, setChairIdDraft] = useState<ChairpersonIdCardOverrides>({});
+  const [chairIdBusy, setChairIdBusy] = useState<'png' | 'pdf' | null>(null);
+
+  const chairpersonIdCard = buildChairpersonIdCard(settings, chairpersonIdOverrides);
+
+  const handleOpenChairpersonIdEdit = () => {
+    setChairIdDraft({
+      cardNumber: chairpersonIdCard.cardNumber,
+      fullName: chairpersonIdCard.fullName,
+      fatherOrHusbandName: chairpersonIdCard.fatherOrHusbandName === '—' ? '' : chairpersonIdCard.fatherOrHusbandName,
+      dob: chairpersonIdCard.dob === '—' ? '' : chairpersonIdCard.dob,
+      bloodGroup: chairpersonIdCard.bloodGroup || '',
+      mobile: chairpersonIdCard.mobile,
+      address: chairpersonIdCard.address,
+      roleOrClass: chairpersonIdCard.roleOrClass,
+      photoUrl: chairpersonIdCard.photoUrl,
+    });
+    setShowChairpersonIdEdit(true);
+  };
+
+  const handleSaveChairpersonIdOverrides = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned: ChairpersonIdCardOverrides = { ...chairIdDraft };
+    setChairpersonIdOverrides(cleaned);
+    try {
+      localStorage.setItem('lkst_chairperson_id_overrides', JSON.stringify(cleaned));
+    } catch {
+      // ignore storage quota
+    }
+    setShowChairpersonIdEdit(false);
+    setActionToast({
+      message:
+        language === 'en'
+          ? 'Founder & Chairperson ID Card details saved!'
+          : 'संस्थापक एवं अध्यक्ष पहचान पत्र विवरण सफलतापूर्वक सेव हो गया!',
+      type: 'success',
+    });
+  };
+
+  const handleDownloadChairpersonCard = async (format: 'png' | 'pdf') => {
+    if (chairIdBusy) return;
+    setChairIdBusy(format);
+    try {
+      const ok =
+        format === 'png'
+          ? await downloadIdCardDirectImage(
+              chairpersonIdCard,
+              'both',
+              settings,
+              language,
+              null,
+              `LKST-Founder-Chairperson-ID-${chairpersonIdCard.cardNumber}.png`
+            )
+          : await downloadIdCardDirectPdf(
+              chairpersonIdCard,
+              'both',
+              settings,
+              language,
+              null,
+              `LKST-Founder-Chairperson-ID-${chairpersonIdCard.cardNumber}.pdf`
+            );
+      setActionToast({
+        message: ok
+          ? format === 'png'
+            ? language === 'en'
+              ? 'Founder & Chairperson ID Card PNG downloaded!'
+              : 'संस्थापक एवं अध्यक्ष पहचान पत्र PNG डाउनलोड हो गया!'
+            : language === 'en'
+            ? 'Founder & Chairperson ID Card PDF downloaded!'
+            : 'संस्थापक एवं अध्यक्ष पहचान पत्र PDF डाउनलोड हो गया!'
+          : language === 'en'
+          ? 'Download failed. Please open preview and try again.'
+          : 'डाउनलोड में समस्या आई। कृपया प्रीव्यू खोलकर पुनः प्रयास करें।',
+        type: ok ? 'success' : 'info',
+      });
+    } finally {
+      setChairIdBusy(null);
+    }
+  };
 
   const [copiedSql, setCopiedSql] = useState(false);
   const [isManualSyncing, setIsManualSyncing] = useState(false);
@@ -1376,6 +1472,54 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               </div>
 
+              {/* Founder & Chairperson Quick ID Card Row */}
+              <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-50 via-rose-50/70 to-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <img
+                    src={chairpersonIdCard.photoUrl || CHAIRPERSON_PHOTO}
+                    alt={chairpersonIdCard.fullName}
+                    className="w-11 h-11 rounded-xl object-cover object-top border-2 border-amber-400 bg-white shrink-0"
+                  />
+                  <div>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-800 bg-white px-2 py-0.5 rounded-full border border-rose-200">
+                      <Award className="w-3 h-3 text-amber-600" />
+                      {language === 'en' ? 'Founder & Chairperson' : 'संस्थापक एवं अध्यक्ष'}
+                    </span>
+                    <div className="font-extrabold text-xs sm:text-sm text-slate-900 mt-0.5">
+                      {chairpersonIdCard.fullName}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveIdCard(chairpersonIdCard)}
+                    className="px-2.5 py-1.5 bg-rose-800 hover:bg-rose-900 text-white text-[11px] font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{language === 'en' ? 'View ID' : 'ID देखें'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(chairIdBusy)}
+                    onClick={() => handleDownloadChairpersonCard('png')}
+                    className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-[11px] font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>PNG</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(chairIdBusy)}
+                    onClick={() => handleDownloadChairpersonCard('pdf')}
+                    className="px-2.5 py-1.5 bg-blue-800 hover:bg-blue-900 disabled:opacity-60 text-white text-[11px] font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="divide-y divide-slate-100 text-xs">
                 {eligibleIdCards.slice(0, 4).map((card, idx) => (
                   <div key={`${card.id}-${card.cardNumber || ''}-${idx}`} className="py-2.5 flex items-center justify-between gap-3">
@@ -1443,6 +1587,213 @@ export const AdminDashboardPage: React.FC = () => {
               <Plus className="w-4 h-4" />
               <span>{t.admin.issueIdCardBtn}</span>
             </button>
+          </div>
+
+          {/* Dedicated Founder & Chairperson (Satyendra Kumar) Official ID Card Section */}
+          <div className="bg-gradient-to-br from-[#7f1d1d] via-[#991b1b] to-[#6b1115] rounded-2xl p-5 text-white border-2 border-amber-400 shadow-md space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-amber-300 bg-amber-50 shadow-lg shrink-0">
+                  <img
+                    src={chairpersonIdCard.photoUrl || CHAIRPERSON_PHOTO}
+                    alt={chairpersonIdCard.fullName}
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                    <Award className="w-3 h-3" />
+                    <span>{language === 'en' ? 'Official Founder & Chairperson ID Card' : 'आधिकारिक संस्थापक एवं अध्यक्ष पहचान पत्र'}</span>
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-black text-white leading-tight">
+                    {chairpersonIdCard.fullName}
+                  </h3>
+                  <p className="text-xs text-amber-200 font-semibold">
+                    {chairpersonIdCard.roleOrClass} • <span className="font-mono">{chairpersonIdCard.cardNumber}</span> • {chairpersonIdCard.validTill}
+                  </p>
+                  <p className="text-[11px] text-rose-100">
+                    पिता: <span className="font-bold text-white">{chairpersonIdCard.fatherOrHusbandName}</span> • जन्म तिथि:{' '}
+                    <span className="font-mono font-bold text-white">{chairpersonIdCard.dob}</span> • मोबाइल:{' '}
+                    <span className="font-mono font-bold">{chairpersonIdCard.mobile}</span> • Reg. No.:{' '}
+                    <span className="font-mono font-bold">{chairpersonIdCard.registrationNumber}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveIdCard(chairpersonIdCard)}
+                  className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold rounded-xl shadow inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>{language === 'en' ? 'View & Print ID Card' : 'ID कार्ड देखें / प्रिंट करें'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(chairIdBusy)}
+                  onClick={() => handleDownloadChairpersonCard('png')}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-extrabold rounded-xl shadow inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                  <span>{chairIdBusy === 'png' ? 'PNG बन रहा...' : language === 'en' ? 'Download PNG' : 'PNG डाउनलोड'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(chairIdBusy)}
+                  onClick={() => handleDownloadChairpersonCard('pdf')}
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-extrabold rounded-xl shadow inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{chairIdBusy === 'pdf' ? 'PDF बन रहा...' : language === 'en' ? 'Download PDF' : 'PDF डाउनलोड'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    showChairpersonIdEdit ? setShowChairpersonIdEdit(false) : handleOpenChairpersonIdEdit()
+                  }
+                  className="px-3 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-xl border border-white/25 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                  <span>{showChairpersonIdEdit ? 'बंद करें' : language === 'en' ? 'Edit Details' : 'विवरण एडिट'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Optional Inline Edit Drawer for Chairperson ID Card Details */}
+            {showChairpersonIdEdit && (
+              <form
+                onSubmit={handleSaveChairpersonIdOverrides}
+                className="bg-white text-slate-900 rounded-xl p-4 space-y-3 border border-amber-300"
+              >
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-xs font-extrabold text-rose-900">
+                    संस्थापक एवं अध्यक्ष पहचान पत्र विवरण संपादित करें (पिता का नाम, जन्म तिथि, ब्लड ग्रुप आदि)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowChairpersonIdEdit(false)}
+                    className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">पूरा नाम</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.fullName || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, fullName: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">पिता का नाम</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.fatherOrHusbandName || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, fatherOrHusbandName: e.target.value }))}
+                      placeholder="पिता का नाम दर्ज करें"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">जन्म तिथि (DOB)</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.dob || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, dob: e.target.value }))}
+                      placeholder="DD/MM/YYYY (उदा. 20/05/1989)"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">ब्लड ग्रुप (Blood Group)</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.bloodGroup || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, bloodGroup: e.target.value }))}
+                      placeholder="उदा. B+, O+"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">कार्ड नंबर</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.cardNumber || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, cardNumber: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">मोबाइल नंबर</label>
+                    <input
+                      type="tel"
+                      value={chairIdDraft.mobile || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, mobile: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-bold text-slate-700 mb-1">पद / Designation</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.roleOrClass || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, roleOrClass: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <label className="block font-bold text-slate-700 mb-1">पता (Address)</label>
+                    <input
+                      type="text"
+                      value={chairIdDraft.address || ''}
+                      onChange={(e) => setChairIdDraft((p) => ({ ...p, address: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">फोटो बदलें (वैकल्पिक)</label>
+                    <label className="w-full px-3 py-2 border border-slate-300 bg-slate-50 hover:bg-amber-50 rounded-lg inline-flex items-center justify-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-rose-700" />
+                      <span>नई फोटो चुनें</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (ev) => {
+                          const file = ev.target.files?.[0];
+                          if (!file) return;
+                          const compressed = await compressImageFile(file, 450, 550, 0.85, 80 * 1024);
+                          if (compressed) {
+                            setChairIdDraft((p) => ({ ...p, photoUrl: compressed }));
+                          }
+                          ev.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowChairpersonIdEdit(false)}
+                    className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg cursor-pointer"
+                  >
+                    रद्द करें
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>विवरण सेव करें</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
           {/* Smart ID Card Orders & Service Fee Ledger (Separated from Donations) */}
