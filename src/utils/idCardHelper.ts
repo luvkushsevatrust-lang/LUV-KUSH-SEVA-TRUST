@@ -453,19 +453,18 @@ export async function renderIdCardSideToCanvas(
     ctx.font = 'bold 18px monospace';
     ctx.fillText(card.cardNumber, WIDTH - 35, 147);
 
-    // 4. Candidate Photo (Left)
+    // 4. Candidate Photo (Left) — full uncropped fit above Verified strip
     const photoX = 40;
     const photoY = 185;
     const photoW = 210;
     const photoH = 265;
+    const badgeH = 34;
+    const photoAreaH = photoH - badgeH;
 
     ctx.save();
     roundRect(ctx, photoX, photoY, photoW, photoH, 16);
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#94a3b8';
-    ctx.stroke();
     ctx.clip();
 
     const uploadedUrl = card.photoUrl && card.photoUrl.trim().length > 0 ? card.photoUrl.trim() : '';
@@ -475,22 +474,40 @@ export async function renderIdCardSideToCanvas(
     }
     if (photoImg) {
       const iw = photoImg.naturalWidth || photoImg.width || photoW;
-      const ih = photoImg.naturalHeight || photoImg.height || photoH;
-      const scale = Math.max(photoW / iw, photoH / ih);
-      const drawW = iw * scale;
-      const drawH = ih * scale;
-      const drawX = photoX + (photoW - drawW) / 2;
-      const drawY = photoY + (photoH - drawH) * 0.22;
-      ctx.drawImage(photoImg, drawX, drawY, drawW, drawH);
+      const ih = photoImg.naturalHeight || photoImg.height || photoAreaH;
+      const aspect = iw / Math.max(1, ih);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      if (aspect < 0.48 || aspect > 2.1) {
+        // Abnormally squished/anamorphic photo: restore natural passport proportions edge-to-edge
+        ctx.drawImage(photoImg, photoX, photoY, photoW, photoAreaH);
+      } else {
+        // Normal portrait/square/landscape photo: full-bleed top-anchored passport framing (never cuts head)
+        const scale = Math.max(photoW / iw, photoAreaH / ih);
+        const drawW = iw * scale;
+        const drawH = ih * scale;
+        const drawX = photoX + (photoW - drawW) / 2;
+        const drawY = photoY + (photoAreaH - drawH) * 0.08;
+        ctx.drawImage(photoImg, drawX, drawY, drawW, drawH);
+      }
     }
 
-    // Verified Seal at bottom of photo
+    // Verified Seal in dedicated strip below photo (never overlaps the photo)
     ctx.fillStyle = '#047857';
-    ctx.fillRect(photoX, photoY + photoH - 34, photoW, 34);
+    ctx.fillRect(photoX, photoY + photoAreaH, photoW, badgeH);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 15px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('✓ VERIFIED / सत्यापित', photoX + photoW / 2, photoY + photoH - 12);
+    ctx.restore();
+
+    // Crisp outer border around the photo frame
+    ctx.save();
+    roundRect(ctx, photoX, photoY, photoW, photoH, 16);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.stroke();
     ctx.restore();
 
     // Photo Sub-label (Blood / ID)
@@ -1372,20 +1389,129 @@ function createColorConverter() {
 }
 
 /**
- * Safely converts an already-loaded <img> element to an inline data URL
- * so html2canvas never drops images or fails CORS checks.
+ * Resolves an image URL (data:, blob:, same-origin, or remote CORS URL such as Supabase Storage)
+ * to an inline data URL so print iframes and html2canvas never lose images.
  */
-function inlineImageToDataUrl(img: HTMLImageElement): string | null {
+export async function resolveImageToDataUrl(src?: string | null): Promise<string | null> {
+  if (!src || typeof src !== 'string') return null;
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:')) return trimmed;
+
+  const resolved = trimmed.startsWith('blob:') ? trimmed : resolveAssetUrl(trimmed);
+
+  // Strategy 1: CORS-enabled HTMLImageElement -> canvas data URL
   try {
-    if (!img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) return null;
-    if (img.src.startsWith('data:')) return img.src;
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0);
-    return c.toDataURL('image/png');
+    const img = await loadImageSafe(resolved);
+    if (img && (img.naturalWidth || img.width) > 0) {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0);
+        return c.toDataURL('image/png');
+      }
+    }
+  } catch {
+    // Tainted or CORS blocked — try fetch fallback below
+  }
+
+  // Strategy 2: fetch -> Blob -> FileReader data URL
+  try {
+    const resp = await fetch(resolved, { mode: 'cors', credentials: 'omit' });
+    if (resp.ok) {
+      const blob = await resp.blob();
+      const dataUrl = await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+      if (dataUrl) return dataUrl;
+    }
+  } catch {
+    // Fallback to original resolved URL for native <img> rendering
+  }
+
+  return resolved;
+}
+
+/**
+ * Safely converts an <img> element to a pre-fitted high-DPI data URL that honors
+ * CSS object-fit (contain / cover / scale-down) and object-position, preventing
+ * html2canvas from stretching, squashing, or dropping remote photos.
+ */
+async function inlineImageToDataUrlFitted(
+  img: HTMLImageElement,
+  scale: number = 2.5
+): Promise<string | null> {
+  try {
+    let sourceImg: HTMLImageElement | null = img;
+    if (!img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) {
+      sourceImg = await loadImageSafe(img.currentSrc || img.src);
+    }
+    if (!sourceImg || (sourceImg.naturalWidth || sourceImg.width) === 0) return null;
+
+    const cs = window.getComputedStyle(img);
+    const rect = img.getBoundingClientRect();
+    const boxW = Math.max(1, Math.round(rect.width || img.clientWidth || sourceImg.naturalWidth));
+    const boxH = Math.max(1, Math.round(rect.height || img.clientHeight || sourceImg.naturalHeight));
+    const natW = sourceImg.naturalWidth || sourceImg.width;
+    const natH = sourceImg.naturalHeight || sourceImg.height;
+    const objectFit = (cs.objectFit || 'fill').toLowerCase();
+    const objectPos = (cs.objectPosition || '50% 50%').toLowerCase();
+
+    const drawToFittedCanvas = (drawable: HTMLImageElement): string | null => {
+      const dpr = Math.min(3, Math.max(2, scale));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(boxW * dpr));
+      c.height = Math.max(1, Math.round(boxH * dpr));
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      let drawW = c.width;
+      let drawH = c.height;
+      let drawX = 0;
+      let drawY = 0;
+
+      if (objectFit === 'contain' || objectFit === 'scale-down') {
+        const ratio = Math.min(c.width / natW, c.height / natH);
+        const finalRatio = objectFit === 'scale-down' ? Math.min(ratio, dpr) : ratio;
+        drawW = natW * finalRatio;
+        drawH = natH * finalRatio;
+        drawX = (c.width - drawW) / 2;
+        drawY = (c.height - drawH) / 2;
+      } else if (objectFit === 'cover') {
+        const ratio = Math.max(c.width / natW, c.height / natH);
+        drawW = natW * ratio;
+        drawH = natH * ratio;
+        const posX = objectPos.includes('left') ? 0 : objectPos.includes('right') ? 1 : 0.5;
+        const posY = objectPos.includes('top') ? 0.15 : objectPos.includes('bottom') ? 1 : 0.5;
+        drawX = (c.width - drawW) * posX;
+        drawY = (c.height - drawH) * posY;
+      }
+
+      ctx.drawImage(drawable, drawX, drawY, drawW, drawH);
+      return c.toDataURL('image/png');
+    };
+
+    try {
+      return drawToFittedCanvas(sourceImg);
+    } catch {
+      // Canvas tainted by non-CORS img — reload via CORS-safe data URL and redraw fitted
+      const safeDataUrl = await resolveImageToDataUrl(img.currentSrc || img.src);
+      if (safeDataUrl && safeDataUrl.startsWith('data:')) {
+        const cleanImg = await loadImageSafe(safeDataUrl);
+        if (cleanImg) {
+          return drawToFittedCanvas(cleanImg);
+        }
+        return safeDataUrl;
+      }
+      return null;
+    }
   } catch {
     return null;
   }
@@ -1436,40 +1562,42 @@ export async function captureElementTailwindSafe(
     { cssProp: 'background-image', styleKey: 'backgroundImage', compound: true },
   ];
 
-  const snapshots = liveNodes.map((node) => {
-    const cs = window.getComputedStyle(node);
-    const resolved: Record<string, string> = {};
-    for (const prop of colorProps) {
-      const raw = String(cs[prop.styleKey] || '');
-      if (!raw || raw === 'none') continue;
-      if (prop.compound) {
-        if (NEEDS_CSS_SANITIZE_RE.test(raw)) {
-          resolved[prop.cssProp] = sanitizeCssText(raw);
+  const snapshots = await Promise.all(
+    liveNodes.map(async (node) => {
+      const cs = window.getComputedStyle(node);
+      const resolved: Record<string, string> = {};
+      for (const prop of colorProps) {
+        const raw = String(cs[prop.styleKey] || '');
+        if (!raw || raw === 'none') continue;
+        if (prop.compound) {
+          if (NEEDS_CSS_SANITIZE_RE.test(raw)) {
+            resolved[prop.cssProp] = sanitizeCssText(raw);
+          }
+        } else {
+          resolved[prop.cssProp] = UNSUPPORTED_COLOR_FN_RE.test(raw) ? toRgba(raw) : raw;
         }
-      } else {
-        resolved[prop.cssProp] = UNSUPPORTED_COLOR_FN_RE.test(raw) ? toRgba(raw) : raw;
       }
-    }
 
-    // SVG icon fill / stroke colors
-    if (node instanceof SVGElement) {
-      const fillRaw = cs.fill;
-      const strokeRaw = cs.stroke;
-      if (fillRaw && fillRaw !== 'none') {
-        resolved['fill'] = UNSUPPORTED_COLOR_FN_RE.test(fillRaw) ? toRgba(fillRaw) : fillRaw;
+      // SVG icon fill / stroke colors
+      if (node instanceof SVGElement) {
+        const fillRaw = cs.fill;
+        const strokeRaw = cs.stroke;
+        if (fillRaw && fillRaw !== 'none') {
+          resolved['fill'] = UNSUPPORTED_COLOR_FN_RE.test(fillRaw) ? toRgba(fillRaw) : fillRaw;
+        }
+        if (strokeRaw && strokeRaw !== 'none') {
+          resolved['stroke'] = UNSUPPORTED_COLOR_FN_RE.test(strokeRaw) ? toRgba(strokeRaw) : strokeRaw;
+        }
       }
-      if (strokeRaw && strokeRaw !== 'none') {
-        resolved['stroke'] = UNSUPPORTED_COLOR_FN_RE.test(strokeRaw) ? toRgba(strokeRaw) : strokeRaw;
+
+      let inlinedSrc: string | null = null;
+      if (node instanceof HTMLImageElement) {
+        inlinedSrc = await inlineImageToDataUrlFitted(node, scale);
       }
-    }
 
-    let inlinedSrc: string | null = null;
-    if (node instanceof HTMLImageElement) {
-      inlinedSrc = inlineImageToDataUrl(node);
-    }
-
-    return { resolved, inlinedSrc };
-  });
+      return { resolved, inlinedSrc };
+    })
+  );
 
   // Collect sanitized stylesheet CSS text from live same-origin stylesheets (for <link> tags)
   const sanitizedLinkCssByHref = new Map<string, string>();
@@ -3716,5 +3844,812 @@ export async function printKanyaVivahGiftCardDirect(
   await downloadKanyaVivahGiftCardPdf(application, approvedAmount, logoUrl, chairpersonName);
   return { mode: 'pdf' };
 }
+
+function escapeHtmlPrint(val?: string | number | null): string {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Dedicated vector-crisp A4 print engine for the Official Kanya Vivah Application Form.
+ * Pre-resolves the Trust Logo, Applicant Signature, Applicant Photo (if any), and all
+ * uploaded document photos to inline data URLs and prints them via an isolated A4 iframe
+ * with exact aspect-ratio preservation (never stretched, cropped, or missing).
+ */
+export async function printKanyaVivahFormDirect(
+  application: ServiceApplication,
+  logoUrl?: string,
+  includeAttachedDocs: boolean = true,
+  fallbackElement?: HTMLElement | null
+): Promise<{ mode: 'print' | 'pdf' }> {
+  try {
+    const kv = application.kanyaVivah;
+    const docs = application.kanyaVivahDocs;
+    const selectedAssistance = kv?.assistanceTypes || [];
+    const checklist = kv?.documentChecklist || {
+      brideGroomId: false,
+      applicantIncomeRation: false,
+      weddingCardOrCertificate: false,
+      bankPassbook: false,
+    };
+
+    const assistanceOptions = [
+      'राशन सामग्री',
+      'घरेलू उपहार / बर्तन',
+      'वस्त्र एवं श्रृंगार',
+      'आर्थिक सहयोग (चेक / बैंक द्वारा)',
+    ];
+
+    const docItems: Array<{
+      key: keyof typeof checklist;
+      docKey: 'brideGroomIdUrl' | 'applicantIncomeRationUrl' | 'weddingCardUrl' | 'bankPassbookUrl';
+      label: string;
+    }> = [
+      {
+        key: 'brideGroomId',
+        docKey: 'brideGroomIdUrl',
+        label: 'वर एवं वधू का आधार कार्ड / जन्म प्रमाण पत्र (कानूनी उम्र सत्यापन हेतु अनिवार्य)',
+      },
+      {
+        key: 'applicantIncomeRation',
+        docKey: 'applicantIncomeRationUrl',
+        label: 'आवेदक का आधार कार्ड एवं आय प्रमाण पत्र / राशन कार्ड',
+      },
+      {
+        key: 'weddingCardOrCertificate',
+        docKey: 'weddingCardUrl',
+        label: 'शादी / निकाह का कार्ड (यदि छपा हो) या मुखिया / वार्ड पार्षद द्वारा प्रमाणित पत्र',
+      },
+      {
+        key: 'bankPassbook',
+        docKey: 'bankPassbookUrl',
+        label: 'बैंक पासबुक की फोटोकॉपी (यदि आर्थिक सहायता चेक/ट्रांसफर द्वारा दी जा रही हो)',
+      },
+    ];
+
+    // Pre-resolve every image so the isolated print iframe renders crisp, unstretched photos
+    const [resolvedLogo, resolvedSig, resolvedApplicantPhoto, ...resolvedDocPhotos] =
+      await Promise.all([
+        resolveImageToDataUrl(logoUrl || TRUST_EMBLEM_LOGO),
+        resolveImageToDataUrl(docs?.signatureUrl),
+        resolveImageToDataUrl(application.photoUrl),
+        ...docItems.map((item) =>
+          includeAttachedDocs ? resolveImageToDataUrl(docs?.[item.docKey]) : Promise.resolve(null)
+        ),
+      ]);
+
+    const attachedPhotoCards = includeAttachedDocs
+      ? docItems
+          .map((item, idx) => ({
+            label: item.label,
+            src: resolvedDocPhotos[idx] || null,
+          }))
+          .filter((x): x is { label: string; src: string } => Boolean(x.src))
+      : [];
+
+    const approvedAmountStr =
+      typeof kv?.officeApprovedAmount === 'number' && kv.officeApprovedAmount > 0
+        ? `₹ ${kv.officeApprovedAmount.toLocaleString('en-IN')} /-`
+        : '__________________';
+
+    const safeTitle = `कन्या विवाह सहायता आवेदन पत्र - ${application.id}`.replace(/[<>]/g, '');
+
+    const assistanceHtml = assistanceOptions
+      .map((opt) => {
+        const checked = selectedAssistance.includes(opt);
+        return `
+          <div class="assist-item">
+            <span class="chk ${checked ? 'chk-rose' : ''}">${checked ? '✓' : ''}</span>
+            <span class="${checked ? 'fw-bold' : 'muted'}">${escapeHtmlPrint(opt)}</span>
+          </div>`;
+      })
+      .join('');
+
+    const checklistHtml = docItems
+      .map((item, idx) => {
+        const checked = Boolean(checklist[item.key]);
+        return `
+          <div class="doc-check-row">
+            <span class="chk ${checked ? 'chk-green' : ''}">${checked ? '✓' : ''}</span>
+            <span class="${checked ? 'fw-semi' : 'muted'}">${idx + 1}. ${escapeHtmlPrint(item.label)}</span>
+          </div>`;
+      })
+      .join('');
+
+    const docsPageHtml =
+      attachedPhotoCards.length > 0
+        ? `
+      <div class="docs-page">
+        <div class="docs-header">
+          <div class="docs-title">संलग्न दस्तावेज़ फोटोकॉपी (Attached Documents)</div>
+          <div class="docs-sub">
+            आवेदन क्रमांक: <strong>${escapeHtmlPrint(application.id)}</strong> &nbsp;|&nbsp;
+            आवेदक: <strong>${escapeHtmlPrint(application.fullName || '—')}</strong> &nbsp;|&nbsp;
+            वधू: <strong>${escapeHtmlPrint(kv?.brideName || '—')}</strong>
+          </div>
+        </div>
+        <div class="docs-grid ${attachedPhotoCards.length === 1 ? 'single' : ''}">
+          ${attachedPhotoCards
+            .map(
+              (doc, idx) => `
+            <div class="doc-photo-card">
+              <div class="doc-photo-label">${idx + 1}. ${escapeHtmlPrint(doc.label)}</div>
+              <div class="doc-photo-frame">
+                <img src="${escapeHtmlPrint(doc.src)}" alt="${escapeHtmlPrint(doc.label)}" />
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>`
+        : '';
+
+    const html = `<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="utf-8" />
+    <title>${escapeHtmlPrint(safeTitle)}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: 'Mukta', 'Noto Sans Devanagari', 'Mangal', system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+        line-height: 1.32;
+      }
+      .form-sheet {
+        width: 100%;
+        border: 2px solid #881337;
+        border-radius: 10px;
+        padding: 14px 18px;
+        background: #ffffff;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .header {
+        border-bottom: 2px solid #9f1239;
+        padding-bottom: 8px;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .header-center {
+        flex: 1;
+        text-align: center;
+      }
+      .header-brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 2px;
+      }
+      .logo-circle {
+        width: 48px;
+        height: 48px;
+        border-radius: 9999px;
+        border: 2px solid #f59e0b;
+        background: #ffffff;
+        padding: 2px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+      .logo-circle img {
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: 9999px;
+        display: block;
+      }
+      .applicant-photo-box {
+        width: 24mm;
+        height: 29mm;
+        border: 1.5px solid #9f1239;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #f8fafc;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .applicant-photo-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 20%;
+        display: block;
+      }
+      .trust-title {
+        font-size: 18px;
+        font-weight: 800;
+        color: #881337;
+        margin: 0;
+        line-height: 1.15;
+      }
+      .trust-sub {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #334155;
+        margin: 1px 0 0;
+      }
+      .trust-addr {
+        font-size: 10.5px;
+        color: #334155;
+        margin: 2px 0 0;
+      }
+      .trust-contact {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #1e293b;
+        margin: 1px 0 0;
+      }
+      .title-banner {
+        background: #9f1239;
+        color: #ffffff;
+        text-align: center;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 800;
+        margin-bottom: 8px;
+      }
+      .meta-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding-bottom: 6px;
+        margin-bottom: 7px;
+        border-bottom: 1px solid #cbd5e1;
+      }
+      .app-id-badge {
+        font-family: monospace;
+        color: #881337;
+        background: #fff1f2;
+        border: 1px solid #fecdd3;
+        padding: 1px 7px;
+        border-radius: 4px;
+      }
+      .salutation {
+        font-size: 11px;
+        margin-bottom: 8px;
+        color: #1e293b;
+      }
+      .salutation p {
+        margin: 2px 0;
+      }
+      .section {
+        margin-bottom: 8px;
+      }
+      .sec-hdr {
+        background: #fff1f2;
+        border: 1px solid #fecdd3;
+        padding: 3px 9px;
+        font-size: 11.5px;
+        font-weight: 800;
+        color: #4c0519;
+        border-radius: 4px 4px 0 0;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border-left: 1px solid #cbd5e1;
+        border-right: 1px solid #cbd5e1;
+        border-bottom: 1px solid #cbd5e1;
+        font-size: 11.5px;
+      }
+      .cell {
+        padding: 4px 8px;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .cell.br {
+        border-right: 1px solid #e2e8f0;
+      }
+      .cell.span-2 {
+        grid-column: span 2;
+      }
+      .cell.no-bb {
+        border-bottom: none;
+      }
+      .lbl {
+        color: #64748b;
+      }
+      .val {
+        color: #0f172a;
+        font-weight: 700;
+      }
+      .mono {
+        font-family: monospace;
+      }
+      .rose {
+        color: #881337;
+      }
+      .assist-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        padding: 6px 8px;
+        border-left: 1px solid #cbd5e1;
+        border-right: 1px solid #cbd5e1;
+        border-bottom: 1px solid #cbd5e1;
+        font-size: 11px;
+      }
+      .assist-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .doc-list {
+        padding: 6px 8px;
+        border-left: 1px solid #cbd5e1;
+        border-right: 1px solid #cbd5e1;
+        border-bottom: 1px solid #cbd5e1;
+        font-size: 11px;
+      }
+      .doc-check-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+      .doc-check-row:last-child {
+        margin-bottom: 0;
+      }
+      .chk {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        border: 1px solid #94a3b8;
+        font-size: 10px;
+        font-weight: 800;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .chk-rose {
+        background: #9f1239;
+        border-color: #9f1239;
+        color: #ffffff;
+      }
+      .chk-green {
+        background: #047857;
+        border-color: #047857;
+        color: #ffffff;
+      }
+      .fw-bold { font-weight: 700; color: #0f172a; }
+      .fw-semi { font-weight: 600; color: #0f172a; }
+      .muted { color: #475569; }
+      .declaration {
+        border-top: 1px solid #cbd5e1;
+        padding-top: 6px;
+        margin-bottom: 8px;
+        font-size: 11px;
+      }
+      .sig-wrap {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 6px;
+      }
+      .sig-box {
+        text-align: center;
+        min-width: 190px;
+      }
+      .sig-img-holder {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 3px;
+      }
+      .sig-img-holder img {
+        max-height: 42px;
+        max-width: 185px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        display: block;
+      }
+      .sig-text {
+        height: 26px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        font-style: italic;
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+      .sig-line {
+        border-top: 1px solid #64748b;
+        padding-top: 3px;
+        font-weight: 700;
+        color: #334155;
+      }
+      .office-box {
+        border: 2px dashed #64748b;
+        border-radius: 8px;
+        padding: 9px 12px;
+        background: #f8fafc;
+        font-size: 11px;
+      }
+      .office-title {
+        text-align: center;
+        font-weight: 800;
+        border-bottom: 1px solid #cbd5e1;
+        padding-bottom: 4px;
+        margin-bottom: 6px;
+      }
+      .office-row {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .office-line {
+        margin-bottom: 4px;
+      }
+      .office-sigs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+        padding-top: 24px;
+        text-align: center;
+        font-weight: 700;
+        color: #334155;
+      }
+      .office-sigs > div {
+        border-top: 1px solid #64748b;
+        padding-top: 3px;
+      }
+
+      /* Page 2: Crisp Attached Document Photos */
+      .docs-page {
+        page-break-before: always;
+        break-before: page;
+        padding-top: 2mm;
+      }
+      .docs-header {
+        border-bottom: 2px solid #9f1239;
+        padding-bottom: 6px;
+        margin-bottom: 10px;
+        text-align: center;
+      }
+      .docs-title {
+        font-size: 16px;
+        font-weight: 800;
+        color: #881337;
+      }
+      .docs-sub {
+        font-size: 11.5px;
+        color: #334155;
+        margin-top: 2px;
+      }
+      .docs-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .docs-grid.single {
+        grid-template-columns: 1fr;
+      }
+      .doc-photo-card {
+        border: 1.5px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 8px;
+        background: #ffffff;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        display: flex;
+        flex-direction: column;
+      }
+      .doc-photo-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #0f172a;
+        background: #fff1f2;
+        border: 1px solid #fecdd3;
+        border-radius: 4px;
+        padding: 4px 7px;
+        margin-bottom: 7px;
+      }
+      .doc-photo-frame {
+        flex: 1;
+        min-height: 92mm;
+        max-height: 112mm;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .docs-grid.single .doc-photo-frame {
+        max-height: 220mm;
+      }
+      .doc-photo-frame img {
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="form-sheet">
+      <div class="header">
+        <div class="header-center">
+          <div class="header-brand">
+            ${
+              resolvedLogo
+                ? `<div class="logo-circle"><img src="${escapeHtmlPrint(resolvedLogo)}" alt="Trust Logo" /></div>`
+                : ''
+            }
+            <div>
+              <h2 class="trust-title">लव कुश सेवा ट्रस्ट (LUV KUSH SEVA TRUST)</h2>
+              <p class="trust-sub">बिहार सरकार सामाजिक न्यास पंजीकृत | न्यास पंजीकरण संख्या: BR/2026/1161821</p>
+            </div>
+          </div>
+          <p class="trust-addr">कार्यालय: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा, बिहार</p>
+          <p class="trust-contact">हेल्पलाइन: 9470635412 | ईमेल: luvkushsevatrust@gmail.com</p>
+        </div>
+        ${
+          resolvedApplicantPhoto
+            ? `<div class="applicant-photo-box"><img src="${escapeHtmlPrint(resolvedApplicantPhoto)}" alt="Applicant Photo" /></div>`
+            : ''
+        }
+      </div>
+
+      <div class="title-banner">कन्या विवाह सहायता हेतु आवेदन पत्र</div>
+
+      <div class="meta-row">
+        <div>आवेदन क्रमांक: <span class="app-id-badge">${escapeHtmlPrint(application.id)}</span></div>
+        <div>दिनांक: <span class="mono">${escapeHtmlPrint(formatDateINCanvas(kv?.applicationDate || application.submittedAt))}</span></div>
+      </div>
+
+      <div class="salutation">
+        <p class="fw-bold">सेवा में, अध्यक्ष / सचिव, लव कुश सेवा ट्रस्ट, राजगीर (नालंदा, बिहार)</p>
+        <p class="fw-bold rose">विषय: आर्थिक रूप से कमजोर कन्या के विवाह में सहयोग हेतु आवेदन।</p>
+        <p>महोदय, सविनय निवेदन है कि मैं अपनी पुत्री/बहन के विवाह के लिए आर्थिक एवं सामग्री सहायता प्राप्त करना चाहता/चाहती हूँ। हमारी पारिवारिक आर्थिक स्थिति अत्यंत कमजोर है, जिस कारण हम विवाह का खर्च उठाने में असमर्थ हैं। विवरण निम्नलिखित है:</p>
+      </div>
+
+      <div class="section">
+        <div class="sec-hdr">1. आवेदक (माता / पिता / अभिभावक) का विवरण</div>
+        <div class="grid-2">
+          <div class="cell br"><span class="lbl">पूरा नाम: </span><span class="val">${escapeHtmlPrint(application.fullName || '—')}</span></div>
+          <div class="cell"><span class="lbl">पिता / पति का नाम: </span><span class="val">${escapeHtmlPrint(application.fatherOrHusbandName || '—')}</span></div>
+          <div class="cell span-2"><span class="lbl">पूरा पता: </span><span class="val">${escapeHtmlPrint(application.address || '—')}</span></div>
+          <div class="cell br"><span class="lbl">मोबाइल नंबर: </span><span class="val mono">${escapeHtmlPrint(application.mobile || '—')}</span></div>
+          <div class="cell"><span class="lbl">आधार नंबर: </span><span class="val mono">${escapeHtmlPrint(application.aadhaarNumber || '—')}</span></div>
+          <div class="cell br no-bb"><span class="lbl">वार्षिक आय (₹): </span><span class="val">${kv?.annualIncome ? escapeHtmlPrint(`₹ ${kv.annualIncome}`) : '—'}</span></div>
+          <div class="cell no-bb"><span class="lbl">व्यवसाय: </span><span class="val">${escapeHtmlPrint(kv?.occupation || '—')}</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-hdr">2. वधू (लड़की) का विवरण</div>
+        <div class="grid-2">
+          <div class="cell br"><span class="lbl">वधू का नाम: </span><span class="val">${escapeHtmlPrint(kv?.brideName || '—')}</span></div>
+          <div class="cell"><span class="lbl">आधार नंबर: </span><span class="val mono">${escapeHtmlPrint(kv?.brideAadhaar || '—')}</span></div>
+          <div class="cell br no-bb"><span class="lbl">जन्म तिथि: </span><span class="val mono">${escapeHtmlPrint(formatDateINCanvas(kv?.brideDob))}</span></div>
+          <div class="cell no-bb"><span class="lbl">आयु (न्यूनतम 18 वर्ष): </span><span class="val">${kv?.brideAge ? escapeHtmlPrint(`${kv.brideAge} वर्ष`) : '—'}</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-hdr">3. वर (लड़का) का विवरण एवं विवाह की जानकारी</div>
+        <div class="grid-2">
+          <div class="cell br"><span class="lbl">वर का नाम: </span><span class="val">${escapeHtmlPrint(kv?.groomName || '—')}</span></div>
+          <div class="cell"><span class="lbl">आयु (न्यूनतम 21 वर्ष): </span><span class="val">${kv?.groomAge ? escapeHtmlPrint(`${kv.groomAge} वर्ष`) : '—'}</span></div>
+          <div class="cell br"><span class="lbl">वर के पिता का नाम: </span><span class="val">${escapeHtmlPrint(kv?.groomFatherName || '—')}</span></div>
+          <div class="cell"><span class="lbl">वर की जन्म तिथि: </span><span class="val mono">${escapeHtmlPrint(formatDateINCanvas(kv?.groomDob))}</span></div>
+          <div class="cell span-2"><span class="lbl">वर का पता: </span><span class="val">${escapeHtmlPrint(kv?.groomAddress || '—')}</span></div>
+          <div class="cell br no-bb"><span class="lbl">विवाह / निकाह तिथि: </span><span class="val mono rose">${escapeHtmlPrint(formatDateINCanvas(kv?.weddingDate))}</span></div>
+          <div class="cell no-bb"><span class="lbl">विवाह का स्थान: </span><span class="val">${escapeHtmlPrint(kv?.weddingVenue || '—')}</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-hdr">4. आवश्यक सहायता का प्रकार (सही का निशान लगाएं)</div>
+        <div class="assist-grid">${assistanceHtml}</div>
+      </div>
+
+      <div class="section">
+        <div class="sec-hdr">5. संलग्न दस्तावेज (फोटोकॉपी जमा करें)</div>
+        <div class="doc-list">${checklistHtml}</div>
+      </div>
+
+      <div class="declaration">
+        <div><strong>घोषणा:</strong> मैं घोषणा करता/करती हूँ कि ऊपर दी गई सभी जानकारी सत्य है तथा वर और वधू दोनों विवाह की कानूनी आयु (क्रमशः 21 वर्ष व 18 वर्ष) पूरी करते हैं।</div>
+        <div class="sig-wrap">
+          <div class="sig-box">
+            ${
+              resolvedSig
+                ? `<div class="sig-img-holder"><img src="${escapeHtmlPrint(resolvedSig)}" alt="Applicant Signature" /></div>`
+                : `<div class="sig-text">${escapeHtmlPrint(kv?.applicantSignatureText || application.fullName || '')}</div>`
+            }
+            <div class="sig-line">आवेदक के हस्ताक्षर / अंगूठे का निशान</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="office-box">
+        <div class="office-title">केवल ट्रस्ट कार्यालय के उपयोग हेतु</div>
+        <div class="office-row">
+          <div><strong>आवेदन स्थिति (Status):</strong> <span class="rose fw-bold">${escapeHtmlPrint(application.status)}</span></div>
+          <div><strong>स्वीकृत सहायता राशि:</strong> <span class="mono fw-bold" style="color:#065f46">${escapeHtmlPrint(approvedAmountStr)}</span></div>
+        </div>
+        <div class="office-line">
+          <strong>सत्यापनकर्ता का नाम व टिप्पणी:</strong> ${escapeHtmlPrint(kv?.officeVerifierNotes || application.statusRemarks || '__________________________________________________________')}
+        </div>
+        <div class="office-line">
+          <strong>स्वीकृत सहायता का विवरण:</strong> ${escapeHtmlPrint(kv?.officeApprovedAssistance || '__________________________________________________________')}
+        </div>
+        <div class="office-sigs">
+          <div>प्राप्तकर्ता के हस्ताक्षर</div>
+          <div>अध्यक्ष / सचिव के हस्ताक्षर एवं मुहर</div>
+        </div>
+      </div>
+    </div>
+    ${docsPageHtml}
+  </body>
+</html>`;
+
+    const printedViaIframe = await new Promise<boolean>((resolve) => {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.left = '-9999px';
+      iframe.style.top = '0';
+      iframe.style.width = '210mm';
+      iframe.style.height = '297mm';
+      iframe.style.border = '0';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const cleanup = () => {
+        setTimeout(() => {
+          try {
+            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+          } catch {
+            // ignore
+          }
+        }, 1200);
+      };
+
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        cleanup();
+        resolve(false);
+        return;
+      }
+
+      doc.open();
+      doc.write(html);
+      doc.close();
+
+      let triggered = false;
+      const triggerPrint = () => {
+        if (triggered) return;
+        triggered = true;
+        try {
+          const win = iframe.contentWindow;
+          if (!win) {
+            cleanup();
+            resolve(false);
+            return;
+          }
+          win.addEventListener('afterprint', cleanup, { once: true });
+          win.focus();
+          win.print();
+          setTimeout(cleanup, 60000);
+          resolve(true);
+        } catch (err) {
+          console.warn('Kanya Vivah Form iframe print failed:', err);
+          cleanup();
+          resolve(false);
+        }
+      };
+
+      const waitAllAssetsAndPrint = async () => {
+        try {
+          if (doc.fonts && doc.fonts.ready) {
+            await Promise.race([
+              doc.fonts.ready,
+              new Promise<void>((r) => setTimeout(r, 1200)),
+            ]);
+          }
+        } catch {
+          // ignore
+        }
+
+        const imgs = Array.from(doc.querySelectorAll('img')) as HTMLImageElement[];
+        await Promise.all(
+          imgs.map(
+            (img) =>
+              new Promise<void>((res) => {
+                const done = () => {
+                  if (typeof img.decode === 'function') {
+                    img.decode().catch(() => {}).finally(() => res());
+                  } else {
+                    res();
+                  }
+                };
+                if (img.complete && img.naturalWidth > 0) {
+                  done();
+                } else {
+                  img.addEventListener('load', done, { once: true });
+                  img.addEventListener('error', () => res(), { once: true });
+                  setTimeout(res, 2500);
+                }
+              })
+          )
+        );
+        setTimeout(triggerPrint, 120);
+      };
+
+      waitAllAssetsAndPrint();
+      setTimeout(() => {
+        if (!triggered) triggerPrint();
+      }, 3200);
+    });
+
+    if (printedViaIframe) {
+      return { mode: 'print' };
+    }
+  } catch (err) {
+    console.warn('Direct Kanya Vivah Form print failed, falling back:', err);
+  }
+
+  if (fallbackElement) {
+    return await printElementDirect(
+      fallbackElement,
+      `कन्या विवाह सहायता आवेदन पत्र - ${application.id}`,
+      `LKST-KanyaVivah-Form-${application.id}.pdf`
+    );
+  }
+
+  try {
+    window.print();
+  } catch {
+    // ignore
+  }
+  return { mode: 'print' };
+}
+
 
 

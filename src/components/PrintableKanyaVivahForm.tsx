@@ -47,11 +47,13 @@ function formatDateIN(dateStr?: string): string {
 interface PrintableKanyaVivahFormProps {
   application: ServiceApplication;
   logoUrl?: string;
+  includeAttachedDocs?: boolean;
 }
 
 export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = ({
   application,
   logoUrl,
+  includeAttachedDocs = false,
 }) => {
   const kv = application.kanyaVivah;
   const docs = application.kanyaVivahDocs;
@@ -68,11 +70,11 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
       {/* Official Trust Header (exact match with PDF) */}
       <div className="border-b-2 border-rose-800 pb-3 mb-3 text-center relative">
         <div className="flex items-center justify-center gap-3 mb-1">
-          <div className="w-12 h-12 rounded-full border-2 border-amber-500 bg-white p-0.5 overflow-hidden shrink-0">
+          <div className="w-12 h-12 rounded-full border-2 border-amber-500 bg-white p-0.5 flex items-center justify-center overflow-hidden shrink-0">
             <SafeImage
               src={logoUrl || TRUST_EMBLEM_LOGO}
               alt="Luv Kush Seva Trust Emblem"
-              className="w-full h-full object-contain rounded-full"
+              className="max-w-full max-h-full w-auto h-auto object-contain rounded-full"
             />
           </div>
           <div>
@@ -83,6 +85,15 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
               बिहार सरकार सामाजिक न्यास पंजीकृत | न्यास पंजीकरण संख्या: BR/2026/1161821
             </p>
           </div>
+          {application.photoUrl && (
+            <div className="w-16 h-20 rounded-lg border-2 border-rose-800/80 overflow-hidden bg-slate-50 shrink-0 hidden sm:block">
+              <SafeImage
+                src={application.photoUrl}
+                alt={application.fullName}
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+          )}
         </div>
         <p className="text-[11px] text-slate-700">
           कार्यालय: राइसपर, क्रिकेट स्टेडियम के पास, राजगीर – 803116, नालंदा, बिहार
@@ -289,11 +300,14 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
         <div className="flex justify-end">
           <div className="text-center min-w-[200px]">
             {docs?.signatureUrl ? (
-              <img
-                src={docs.signatureUrl}
-                alt="Applicant Signature"
-                className="h-10 mx-auto object-contain mb-1"
-              />
+              <div className="h-12 flex items-center justify-center mb-1">
+                <img
+                  src={docs.signatureUrl}
+                  alt="Applicant Signature"
+                  crossOrigin={docs.signatureUrl.startsWith('http') ? 'anonymous' : undefined}
+                  className="max-h-11 max-w-[180px] w-auto h-auto object-contain mx-auto"
+                />
+              </div>
             ) : (
               <div className="h-7 flex items-end justify-center font-semibold text-slate-900 italic">
                 {kv?.applicantSignatureText || application.fullName}
@@ -350,6 +364,47 @@ export const PrintableKanyaVivahForm: React.FC<PrintableKanyaVivahFormProps> = (
           </div>
         </div>
       </div>
+
+      {/* Optional Page 2: Crisp Attached Document Photos (never stretched or cut) */}
+      {includeAttachedDocs &&
+        docs &&
+        KANYA_VIVAH_DOCUMENT_ITEMS.some((item) => Boolean(docs[item.docKey])) && (
+          <div className="mt-6 pt-5 border-t-2 border-rose-800 print:break-before-page">
+            <div className="text-center mb-4">
+              <h4 className="text-sm sm:text-base font-extrabold text-rose-900">
+                संलग्न दस्तावेज़ फोटोकॉपी (Attached Documents)
+              </h4>
+              <p className="text-[11px] text-slate-600">
+                आवेदन क्रमांक: <strong className="font-mono">{application.id}</strong> • आवेदक:{' '}
+                <strong>{application.fullName || '—'}</strong>
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {KANYA_VIVAH_DOCUMENT_ITEMS.map((item, idx) => {
+                const url = docs[item.docKey];
+                if (!url) return null;
+                return (
+                  <div
+                    key={item.docKey}
+                    className="border border-slate-300 rounded-lg p-2.5 bg-white break-inside-avoid flex flex-col"
+                  >
+                    <div className="text-[11px] font-bold text-rose-950 bg-rose-50 border border-rose-200 rounded px-2 py-1 mb-2">
+                      {idx + 1}. {item.label}
+                    </div>
+                    <div className="flex-1 min-h-[200px] max-h-[300px] bg-slate-50 border border-slate-200 rounded flex items-center justify-center p-2 overflow-hidden">
+                      <img
+                        src={url}
+                        alt={item.label}
+                        crossOrigin={url.startsWith('http') ? 'anonymous' : undefined}
+                        className="max-w-full max-h-[280px] w-auto h-auto object-contain mx-auto block"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
     </div>
   );
 };

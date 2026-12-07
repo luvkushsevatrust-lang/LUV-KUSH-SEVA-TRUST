@@ -12,7 +12,7 @@ import { compressImageFile } from '../utils/imageCompressor';
 import {
   downloadKanyaVivahGiftCardPdf,
   downloadKanyaVivahGiftCardPng,
-  printElementDirect,
+  printKanyaVivahFormDirect,
   printKanyaVivahGiftCardDirect,
 } from '../utils/idCardHelper';
 import {
@@ -83,6 +83,7 @@ export const KanyaVivahAdminPanel: React.FC<KanyaVivahAdminPanelProps> = ({
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
   const [exportActionBusy, setExportActionBusy] = useState<'print' | 'png' | 'pdf' | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [includeDocsOnPrint, setIncludeDocsOnPrint] = useState(true);
   const printableFormRef = useRef<HTMLDivElement | null>(null);
   const printableGiftCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -100,15 +101,28 @@ export const KanyaVivahAdminPanel: React.FC<KanyaVivahAdminPanelProps> = ({
         setModalView('form-print');
         await waitForNextPaint();
       }
-      const el = printableFormRef.current;
-      if (!el) {
-        window.print();
-        return;
+      let appToPrint = selectedApp;
+      if (!appToPrint.kanyaVivahDocs || loadingDetails) {
+        try {
+          const full = await SupabaseService.fetchApplicationDetails(appToPrint.id);
+          if (full) {
+            appToPrint = {
+              ...appToPrint,
+              photoUrl: full.photoUrl || appToPrint.photoUrl,
+              kanyaVivah: full.kanyaVivah || appToPrint.kanyaVivah,
+              kanyaVivahDocs: full.kanyaVivahDocs || appToPrint.kanyaVivahDocs,
+            };
+            setSelectedApp(appToPrint);
+          }
+        } catch {
+          // use current selectedApp
+        }
       }
-      const res = await printElementDirect(
-        el,
-        `कन्या विवाह सहायता आवेदन पत्र - ${selectedApp.id}`,
-        `LKST-KanyaVivah-Form-${selectedApp.id}.pdf`
+      const res = await printKanyaVivahFormDirect(
+        appToPrint,
+        settings.logoUrl,
+        includeDocsOnPrint,
+        printableFormRef.current
       );
       if (res.mode === 'pdf') {
         setExportNotice('प्रिंट विंडो ब्लॉक होने के कारण PDF फाइल डाउनलोड कर दी गई है।');
@@ -396,6 +410,7 @@ export const KanyaVivahAdminPanel: React.FC<KanyaVivahAdminPanelProps> = ({
       if (full) {
         const merged: ServiceApplication = {
           ...app,
+          photoUrl: full.photoUrl || app.photoUrl,
           kanyaVivah: full.kanyaVivah || app.kanyaVivah,
           kanyaVivahDocs: full.kanyaVivahDocs || app.kanyaVivahDocs,
         };
@@ -1617,22 +1632,39 @@ export const KanyaVivahAdminPanel: React.FC<KanyaVivahAdminPanelProps> = ({
                     <span className="text-xs font-bold text-slate-700">
                       आधिकारिक भरा हुआ आवेदन पत्र प्रीव्यू
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hydrateFormEditState(selectedApp);
-                        setModalView('edit-form');
-                      }}
-                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>इस फॉर्म को एडिट करें</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {selectedApp.kanyaVivahDocs &&
+                        KANYA_VIVAH_DOCUMENT_ITEMS.some((it) =>
+                          Boolean(selectedApp.kanyaVivahDocs?.[it.docKey])
+                        ) && (
+                          <label className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-900 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={includeDocsOnPrint}
+                              onChange={(e) => setIncludeDocsOnPrint(e.target.checked)}
+                              className="w-3.5 h-3.5 accent-rose-700 rounded cursor-pointer"
+                            />
+                            <span>संलग्न दस्तावेज़ फोटो भी प्रिंट करें</span>
+                          </label>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hydrateFormEditState(selectedApp);
+                          setModalView('edit-form');
+                        }}
+                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>इस फॉर्म को एडिट करें</span>
+                      </button>
+                    </div>
                   </div>
                   <div ref={printableFormRef}>
                     <PrintableKanyaVivahForm
                       application={selectedApp}
                       logoUrl={settings.logoUrl}
+                      includeAttachedDocs={includeDocsOnPrint}
                     />
                   </div>
                 </div>

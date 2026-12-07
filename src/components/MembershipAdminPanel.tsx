@@ -763,7 +763,19 @@ export const MembershipAdminPanel: React.FC = () => {
                         <SafeImage
                           src={selectedMember.photoUrl}
                           alt={selectedMember.fullName}
-                          className="w-16 h-20 rounded-xl object-cover border border-slate-300 shadow-xs shrink-0"
+                          className="w-16 h-20 rounded-xl object-cover object-[center_12%] bg-slate-50 border border-slate-300 shadow-xs shrink-0"
+                          onLoad={(e) => {
+                            const imgEl = e.currentTarget;
+                            if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                              const r = imgEl.naturalWidth / imgEl.naturalHeight;
+                              if (r < 0.48 || r > 2.1) {
+                                imgEl.style.objectFit = 'fill';
+                              } else {
+                                imgEl.style.objectFit = 'cover';
+                                imgEl.style.objectPosition = 'center 12%';
+                              }
+                            }
+                          }}
                         />
                       ) : (
                         <div className="w-16 h-20 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center font-black text-xl shrink-0">

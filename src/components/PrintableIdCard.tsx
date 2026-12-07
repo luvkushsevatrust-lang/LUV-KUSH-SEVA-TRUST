@@ -43,6 +43,7 @@ export const PrintableIdCard: React.FC<PrintableIdCardProps> = ({ card, onClose 
   const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [printNotice, setPrintNotice] = useState(false);
+  const [isAnamorphicPhoto, setIsAnamorphicPhoto] = useState(false);
   const cardSheetRef = useRef<HTMLDivElement>(null);
 
   if (!card) return null;
@@ -555,27 +556,40 @@ export const PrintableIdCard: React.FC<PrintableIdCardProps> = ({ card, onClose 
                 <div className="px-2.5 py-1.5 flex-1 flex items-center gap-2 relative z-10">
                   {/* Photo Container with Official Photo */}
                   <div className="flex flex-col items-center shrink-0">
-                    <div className="w-16 h-20 rounded-md border border-slate-300 bg-slate-50 overflow-hidden shadow-xs relative flex items-center justify-center">
-                      <img
-                        src={cardPhoto}
-                        alt={card.fullName}
-                        className="w-full h-full object-cover"
-                        crossOrigin={isCrossOriginHttp ? 'anonymous' : undefined}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (card.photoUrl) {
-                            target.onerror = null;
-                            target.src = getCardPhotoUrl({ ...card, photoUrl: '' });
+                    <div className="w-16 h-[86px] rounded-md border border-slate-300 bg-white overflow-hidden shadow-xs flex flex-col">
+                      <div className="flex-1 w-full bg-slate-50 overflow-hidden">
+                        <img
+                          src={cardPhoto}
+                          alt={card.fullName}
+                          className={
+                            isAnamorphicPhoto
+                              ? 'w-full h-full object-fill block'
+                              : 'w-full h-full object-cover object-[center_12%] block'
                           }
-                        }}
-                      />
-                      {/* Approved Seal Badge on Photo */}
+                          crossOrigin={isCrossOriginHttp ? 'anonymous' : undefined}
+                          onLoad={(e) => {
+                            const imgEl = e.currentTarget;
+                            if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                              const r = imgEl.naturalWidth / imgEl.naturalHeight;
+                              setIsAnamorphicPhoto(r < 0.48 || r > 2.1);
+                            }
+                          }}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (card.photoUrl) {
+                              target.onerror = null;
+                              target.src = getCardPhotoUrl({ ...card, photoUrl: '' });
+                            }
+                          }}
+                        />
+                      </div>
+                      {/* Approved Seal Strip Below Photo (never overlaps photo) */}
                       {isActive ? (
-                        <div className="absolute bottom-0 inset-x-0 bg-emerald-700/90 text-white text-[6px] font-bold text-center py-0.2 tracking-wider">
+                        <div className="w-full bg-emerald-700 text-white text-[6px] font-bold text-center py-0.5 leading-none tracking-wider shrink-0">
                           {language === 'en' ? 'ACTIVE' : 'सक्रिय'}
                         </div>
                       ) : (
-                        <div className="absolute bottom-0 inset-x-0 bg-amber-600/95 text-white text-[6px] font-bold text-center py-0.2 tracking-wider">
+                        <div className="w-full bg-amber-600 text-white text-[6px] font-bold text-center py-0.5 leading-none tracking-wider shrink-0">
                           {language === 'en' ? 'PENDING' : 'लंबित'}
                         </div>
                       )}
