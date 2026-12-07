@@ -39,6 +39,7 @@ import { SupabaseCareerService } from '../lib/supabaseCareerService';
 import { resolveAssetUrl, TRUST_EMBLEM_LOGO } from '../assets';
 import { safeSetItem, safeRemoveItem, cleanupStorageQuota } from '../utils/safeStorage';
 import { compressBase64DataUrl } from '../utils/imageCompressor';
+import { buildMemberIdCard } from '../utils/idCardHelper';
 
 interface TrustContextType {
   settings: TrustSettings;
@@ -2264,9 +2265,72 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { card: created };
     }
 
+    // 3. Check Trust Memberships (local state + live cloud /api/membership-lookup)
+    const rawTrimmed = query.trim();
+    const digitsOnly = rawTrimmed.replace(/\D/g, '');
+    const last10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : rawTrimmed;
+
+    const dobMatches = (memberDob?: string): boolean => {
+      if (!cleanDob) return true;
+      if (!memberDob) return true;
+      const norm = (v: string) => v.trim().replace(/\//g, '-');
+      if (norm(memberDob) === norm(cleanDob)) return true;
+      // Match DD-MM-YYYY against YYYY-MM-DD
+      const parts = norm(memberDob).split('-');
+      if (parts.length === 3 && parts[0].length === 2 && parts[2].length === 4) {
+        return `${parts[2]}-${parts[1]}-${parts[0]}` === norm(cleanDob);
+      }
+      return false;
+    };
+
+    let matchedMember = memberships.find((m) => {
+      const memNum = (m.membershipNumber || '').toUpperCase();
+      const recNum = (m.receiptNumber || '').toUpperCase();
+      const payId = (m.razorpayPaymentId || '').toUpperCase();
+      const mMobile = (m.mobile || '').replace(/\D/g, '');
+      const mLast10 = mMobile.length >= 10 ? mMobile.slice(-10) : mMobile;
+      const idMatch =
+        memNum === cleanQuery ||
+        recNum === cleanQuery ||
+        m.id.toUpperCase() === cleanQuery ||
+        (payId && payId === cleanQuery);
+      const mobileMatch = Boolean(last10) && (m.mobile === rawTrimmed || mLast10 === last10);
+      return (idMatch || mobileMatch) && dobMatches(m.dob);
+    });
+
+    if (!matchedMember && rawTrimmed.length >= 6) {
+      const remoteMember = await SupabaseService.lookupConfirmedMembership(rawTrimmed);
+      if (remoteMember && dobMatches(remoteMember.dob)) {
+        matchedMember = remoteMember;
+        setMemberships((prev) => [
+          remoteMember,
+          ...prev.filter((m) => m.id !== remoteMember.id),
+        ]);
+      }
+    }
+
+    if (matchedMember) {
+      const memberCard = buildMemberIdCard(matchedMember);
+      if (memberCard.status === 'Suspended') {
+        return {
+          card: memberCard,
+          error:
+            'यह सदस्यता पहचान पत्र वर्तमान में निलंबित (Suspended) है। अधिक जानकारी हेतु हेल्पलाइन 9470635412 पर संपर्क करें।',
+        };
+      }
+      if (memberCard.status !== 'Active') {
+        return {
+          card: memberCard,
+          error:
+            'आपकी सदस्यता अभी पुष्टि/भुगतान प्रक्रिया में है। सदस्यता पुष्ट (Confirmed) होने के उपरांत ही पहचान पत्र सक्रिय व डाउनलोड योग्य होगा।',
+        };
+      }
+      return { card: memberCard };
+    }
+
     return {
       error:
-        'दर्ज किया गया पहचान पत्र नंबर, पंजीकरण संख्या अथवा मोबाइल नंबर रिकॉर्ड में नहीं मिला। कृपया सही विवरण जांचें।',
+        'दर्ज किया गया पहचान पत्र नंबर, सदस्यता संख्या (LKST-MEM-...), पंजीकरण संख्या अथवा मोबाइल नंबर रिकॉर्ड में नहीं मिला। कृपया सही विवरण जांचें।',
     };
   };
 

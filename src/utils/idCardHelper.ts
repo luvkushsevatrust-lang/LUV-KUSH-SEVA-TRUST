@@ -2656,7 +2656,9 @@ export async function printReceiptDirect(
  * for direct high-resolution PDF / PNG / Print generation.
  */
 export function buildMemberIdCard(member: MembershipApplication): IdCard {
-  const isConfirmed = member.status === 'Confirmed';
+  const isConfirmed =
+    member.status === 'Confirmed' ||
+    (member.paymentStatus === 'Paid' && member.status !== 'Suspended');
   const issueIso = member.auditedAt || member.paidAt || member.createdAt || new Date().toISOString();
   const formattedIssueDate = issueIso.includes('T') ? issueIso.split('T')[0] : issueIso.slice(0, 10);
   const cardNum = member.membershipNumber || member.receiptNumber || `LKST-MEM-${member.id.slice(-6).toUpperCase()}`;

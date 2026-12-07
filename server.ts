@@ -1299,14 +1299,52 @@ async function startServer() {
   // 8. Membership Verification Lookup & Admin Audit Endpoints
   app.get('/api/membership-lookup', async (req: Request, res: Response) => {
     try {
-      const q = String(req.query.q || '').trim();
-      if (q.length < 6) {
+      const rawQ = String(req.query.q || '').trim();
+      if (rawQ.length < 6) {
         return res.status(400).json({ success: false, error: 'Query must be at least 6 characters.' });
       }
       if (!supabase) {
         return res.status(503).json({ success: false, error: 'Database unavailable.' });
       }
-      const { data, error } = await supabase.rpc('lookup_confirmed_membership', { p_query: q });
+
+      const safeToken = rawQ.replace(/[^a-zA-Z0-9\-_@.+\s]/g, '').trim();
+      const upperToken = safeToken.toUpperCase();
+      const digits = rawQ.replace(/\D/g, '');
+      const last10 = digits.length >= 10 ? digits.slice(-10) : '';
+
+      const publicCols =
+        'id, membership_number, receipt_number, full_name, father_or_husband_name, dob, gender, mobile, address, district, state, pin_code, photo_url, membership_type, fee_amount, payment_status, status, payment_mode, razorpay_order_id, razorpay_payment_id, paid_at, audit_status, audited_at, created_at';
+
+      const orFilters: string[] = [];
+      if (upperToken) {
+        orFilters.push(`membership_number.ilike.${upperToken}`);
+        orFilters.push(`receipt_number.ilike.${upperToken}`);
+        orFilters.push(`id.ilike.${upperToken}`);
+        orFilters.push(`razorpay_payment_id.ilike.${upperToken}`);
+        orFilters.push(`mobile.eq.${safeToken}`);
+      }
+      if (last10 && last10 !== safeToken) {
+        orFilters.push(`mobile.eq.${last10}`);
+        orFilters.push(`mobile.ilike.%${last10}`);
+      }
+
+      if (orFilters.length > 0) {
+        const { data: rows, error: selErr } = await supabase
+          .from('memberships')
+          .select(publicCols)
+          .or(orFilters.join(','))
+          .order('created_at', { ascending: false })
+          .limit(5);
+
+        if (!selErr && Array.isArray(rows) && rows.length > 0) {
+          const preferred =
+            rows.find((r: any) => r.status === 'Confirmed' || r.payment_status === 'Paid') || rows[0];
+          return res.json({ success: true, membership: preferred });
+        }
+      }
+
+      // Fallback to SECURITY DEFINER RPC
+      const { data, error } = await supabase.rpc('lookup_confirmed_membership', { p_query: rawQ });
       if (error) {
         return res.status(500).json({ success: false, error: error.message });
       }

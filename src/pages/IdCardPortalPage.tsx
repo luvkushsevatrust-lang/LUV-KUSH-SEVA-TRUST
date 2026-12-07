@@ -109,7 +109,11 @@ export const IdCardPortalPage: React.FC = () => {
               required
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={t.idCard.searchCardPlaceholder}
+              placeholder={
+                language === 'en'
+                  ? 'e.g. LKST-MEM-2026-01002, LKST-2026-000001, or 10-digit Mobile'
+                  : 'उदा. LKST-MEM-2026-01002, LKST-2026-000001 या मोबाइल नंबर'
+              }
               className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none uppercase font-mono"
             />
           </div>
@@ -212,13 +216,27 @@ export const IdCardPortalPage: React.FC = () => {
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-center sm:items-start gap-4">
                 {/* Photo Display */}
                 <div className="shrink-0 flex flex-col items-center">
-                  <div className="w-24 h-28 rounded-xl border-2 border-amber-400 bg-white overflow-hidden shadow-md relative flex items-center justify-center">
-                    <SafeImage
-                      src={getCardPhotoUrl(foundCard)}
-                      alt={foundCard.fullName}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-0 inset-x-0 bg-slate-900/80 text-amber-300 text-[8px] font-bold text-center py-0.5 tracking-wider">
+                  <div className="w-24 h-28 rounded-xl border-2 border-amber-400 bg-white overflow-hidden shadow-md flex flex-col">
+                    <div className="flex-1 w-full bg-slate-50 overflow-hidden">
+                      <SafeImage
+                        src={getCardPhotoUrl(foundCard)}
+                        alt={foundCard.fullName}
+                        className="w-full h-full object-cover object-[center_12%] block"
+                        onLoad={(e) => {
+                          const imgEl = e.currentTarget;
+                          if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                            const r = imgEl.naturalWidth / imgEl.naturalHeight;
+                            if (r < 0.48 || r > 2.1) {
+                              imgEl.style.objectFit = 'fill';
+                            } else {
+                              imgEl.style.objectFit = 'cover';
+                              imgEl.style.objectPosition = 'center 12%';
+                            }
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="w-full bg-slate-900 text-amber-300 text-[8px] font-bold text-center py-0.5 tracking-wider shrink-0">
                       LKST PHOTO
                     </div>
                   </div>
