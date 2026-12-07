@@ -79,6 +79,7 @@ import { SUPABASE_PROJECT_ID, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/sup
 import { compressImageFile } from '../utils/imageCompressor';
 import {
   buildChairpersonIdCard,
+  buildMemberIdCard,
   downloadIdCardDirectImage,
   downloadIdCardDirectPdf,
   ChairpersonIdCardOverrides,
@@ -456,13 +457,21 @@ export const AdminDashboardPage: React.FC = () => {
   const kanyaVivahAppIdSet = new Set(
     applications.filter((a) => a.serviceCategory === 'kanya_vivah').map((a) => a.id)
   );
-  const eligibleIdCards = idCards.filter(
+  const nonKanyaIdCards = idCards.filter(
     (card) =>
       !kanyaVivahAppIdSet.has(card.sourceId) &&
       !kanyaVivahAppIdSet.has(card.registrationNumber) &&
       !String(card.registrationNumber || '').toUpperCase().startsWith('LKST-KV-') &&
       !String(card.sourceId || '').toUpperCase().startsWith('LKST-KV-')
   );
+  // Include Trust Life Members (memberships) in the Admin ID Cards tab
+  const existingCardNumbers = new Set(
+    nonKanyaIdCards.map((c) => String(c.cardNumber || '').toUpperCase())
+  );
+  const memberIdCards = memberships
+    .map((m) => buildMemberIdCard(m))
+    .filter((mc) => !existingCardNumbers.has(String(mc.cardNumber || '').toUpperCase()));
+  const eligibleIdCards = [...memberIdCards, ...nonKanyaIdCards];
 
   // Filtered ID Cards
   const filteredIdCards = eligibleIdCards.filter((card) => {
@@ -1942,6 +1951,7 @@ export const AdminDashboardPage: React.FC = () => {
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none"
               >
                 <option value="all">{language === 'en' ? 'All Categories' : 'सभी श्रेणियां'}</option>
+                <option value="membership">{language === 'en' ? 'Trust Life Member ID Card' : 'आजीवन सदस्य पहचान पत्र (Member)'}</option>
                 <option value="student">{language === 'en' ? 'Student ID Card' : 'विद्यार्थी पहचान पत्र'}</option>
                 <option value="orphanage">{language === 'en' ? 'Orphanage ID Card' : 'अनाथ आश्रम'}</option>
                 <option value="old_age">{language === 'en' ? 'Senior Citizen ID Card' : 'वृद्ध आश्रम'}</option>
@@ -1997,9 +2007,12 @@ export const AdminDashboardPage: React.FC = () => {
               </span>
             </button>
             <button
-              onClick={() => setIdStatusFilter('Active')}
+              onClick={() => {
+                setIdStatusFilter('Active');
+                setIdCategoryFilter('all');
+              }}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                idStatusFilter === 'Active'
+                idStatusFilter === 'Active' && idCategoryFilter === 'all'
                   ? 'bg-emerald-700 text-white shadow-xs'
                   : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
               }`}
@@ -2007,6 +2020,23 @@ export const AdminDashboardPage: React.FC = () => {
               <span>✓ {language === 'en' ? 'Active' : 'सक्रिय (Active)'}</span>
               <span className="px-1.5 py-0.2 rounded-full bg-emerald-200 text-emerald-950 font-black text-[10px]">
                 {activeIdCards}
+              </span>
+            </button>
+            <button
+              onClick={() => {
+                setIdCategoryFilter(idCategoryFilter === 'membership' ? 'all' : 'membership');
+                setIdStatusFilter('all');
+              }}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                idCategoryFilter === 'membership'
+                  ? 'bg-rose-800 text-white shadow-xs'
+                  : 'bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-300'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span>{language === 'en' ? 'Life Members' : 'आजीवन सदस्य (Members)'}</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-rose-200 text-rose-950 font-black text-[10px]">
+                {memberIdCards.length}
               </span>
             </button>
           </div>
@@ -2096,8 +2126,8 @@ export const AdminDashboardPage: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right space-x-1 whitespace-nowrap">
-                          {/* Quick Approve Action if pending */}
-                          {!isCardActive && (
+                          {/* Quick Approve Action if pending (non-membership cards) */}
+                          {!isCardActive && card.sourceType !== 'membership' && (
                             <button
                               onClick={() => {
                                 updateIdCard(card.id, { status: 'Active' });
@@ -2147,30 +2177,42 @@ export const AdminDashboardPage: React.FC = () => {
                             <BadgeCheck className="w-3.5 h-3.5 inline" />
                           </button>
 
-                          {/* Quick Edit Status */}
-                          <button
-                            onClick={() => setSelectedCardForEdit(card)}
-                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] cursor-pointer"
-                            title={language === 'en' ? 'Change status' : 'स्थिति बदलें'}
-                          >
-                            <Edit className="w-3.5 h-3.5 inline" />
-                          </button>
+                          {card.sourceType === 'membership' ? (
+                            <button
+                              onClick={() => setActiveTab('memberships')}
+                              className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 rounded font-bold text-[11px] cursor-pointer"
+                              title={language === 'en' ? 'Manage in Memberships & Audit tab' : 'सदस्यता टैब में प्रबंधित करें'}
+                            >
+                              <Award className="w-3.5 h-3.5 inline" />
+                            </button>
+                          ) : (
+                            <>
+                              {/* Quick Edit Status */}
+                              <button
+                                onClick={() => setSelectedCardForEdit(card)}
+                                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] cursor-pointer"
+                                title={language === 'en' ? 'Change status' : 'स्थिति बदलें'}
+                              >
+                                <Edit className="w-3.5 h-3.5 inline" />
+                              </button>
 
-                          {/* Delete Card */}
-                          <button
-                            onClick={() => {
-                              setDeleteConfirmItem({
-                                type: 'id_card',
-                                id: card.id,
-                                title: card.cardNumber,
-                                details: `${card.fullName} (${catLabel}) • ${card.mobile || ''}`,
-                              });
-                            }}
-                            className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded cursor-pointer transition-colors"
-                            title={language === 'en' ? 'Delete ID Card' : 'पहचान पत्र हटाएं'}
-                          >
-                            <Trash2 className="w-3.5 h-3.5 inline" />
-                          </button>
+                              {/* Delete Card */}
+                              <button
+                                onClick={() => {
+                                  setDeleteConfirmItem({
+                                    type: 'id_card',
+                                    id: card.id,
+                                    title: card.cardNumber,
+                                    details: `${card.fullName} (${catLabel}) • ${card.mobile || ''}`,
+                                  });
+                                }}
+                                className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded cursor-pointer transition-colors"
+                                title={language === 'en' ? 'Delete ID Card' : 'पहचान पत्र हटाएं'}
+                              >
+                                <Trash2 className="w-3.5 h-3.5 inline" />
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     );

@@ -1027,6 +1027,14 @@ export const ID_CARD_CATEGORY_CONFIG: Record<
     cardBorder: 'border-amber-600',
     headerBg: 'bg-gradient-to-r from-[#7f1d1d] via-[#991b1b] to-[#7c2d12]',
   },
+  membership: {
+    titleHi: 'आजीवन ट्रस्ट सदस्य पहचान पत्र',
+    titleEn: 'Life Member Identity Card',
+    color: 'rose',
+    badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
+    cardBorder: 'border-rose-700',
+    headerBg: 'bg-gradient-to-r from-[#8b1a1a] via-[#991b1b] to-[#7f1d1d]',
+  },
   orphanage: {
     titleHi: 'अनाथ आश्रम पहचान पत्र',
     titleEn: 'Orphanage ID Card',
