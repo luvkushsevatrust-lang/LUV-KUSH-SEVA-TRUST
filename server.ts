@@ -1439,6 +1439,678 @@ async function startServer() {
     return res.json({ success: true, auditedBy: auditor, auditedAt: nowIso });
   });
 
+  // ============================================================================
+  // 9. SENIOR CITIZEN RESPECT CARD (बुजुर्ग सम्मान कार्ड) — SECURE API ROUTES
+  // ============================================================================
+  const ALLOWED_SR_SERVICES = new Set([
+    'food_annadaan',
+    'clothing_distribution',
+    'health_assistance',
+    'needy_elder_support',
+    'respect_social_support',
+  ]);
+
+  const ALLOWED_MEDIA_DATA_RE = /^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,/i;
+
+  function sanitizeSrMediaDataUrl(val: unknown, maxLen = 650_000): string | null {
+    if (typeof val !== 'string') return null;
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      return trimmed.slice(0, 1000);
+    }
+    if (ALLOWED_MEDIA_DATA_RE.test(trimmed) && trimmed.length <= maxLen) {
+      return trimmed;
+    }
+    return null;
+  }
+
+  async function uploadSrMediaToStorage(
+    dataUrl: string | null,
+    folder: 'photos' | 'id-proofs',
+    recordId: string
+  ): Promise<string | null> {
+    if (!dataUrl) return null;
+    if (!dataUrl.startsWith('data:') || !supabase) return dataUrl;
+    try {
+      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) return dataUrl;
+      const mimeType = match[1].toLowerCase();
+      const base64Body = match[2];
+      const ext =
+        mimeType === 'image/png'
+          ? 'png'
+          : mimeType === 'image/webp'
+          ? 'webp'
+          : mimeType === 'application/pdf'
+          ? 'pdf'
+          : 'jpg';
+      const filePath = `${folder}/${recordId}.${ext}`;
+      const buffer = Buffer.from(base64Body, 'base64');
+      const { error: uploadErr } = await supabase.storage
+        .from('senior-respect-media')
+        .upload(filePath, buffer, { contentType: mimeType, upsert: true });
+      if (!uploadErr) {
+        return `storage://senior-respect-media/${filePath}`;
+      }
+    } catch {
+      // Fallback safely to compressed data URL if private bucket is not yet provisioned
+    }
+    return dataUrl;
+  }
+
+  async function resolveSrStorageUrl(stored: string | null | undefined): Promise<string | undefined> {
+    if (!stored) return undefined;
+    if (stored.startsWith('storage://senior-respect-media/') && supabase) {
+      const filePath = stored.replace('storage://senior-respect-media/', '');
+      try {
+        const { data } = await supabase.storage
+          .from('senior-respect-media')
+          .createSignedUrl(filePath, 60 * 60);
+        if (data?.signedUrl) return data.signedUrl;
+      } catch {
+        // ignore
+      }
+      return undefined;
+    }
+    return stored;
+  }
+
+  async function mapSeniorRespectRow(row: any, includePrivateMedia = true) {
+    const photoUrl = await resolveSrStorageUrl(row.photo_url);
+    const idProofUrl = includePrivateMedia ? await resolveSrStorageUrl(row.id_proof_url) : undefined;
+    return {
+      id: row.id,
+      applicationNumber: row.application_number,
+      cardNumber: row.card_number || undefined,
+      verificationToken: row.verification_token || undefined,
+      fullName: row.full_name,
+      guardianName: row.guardian_name,
+      dob: row.dob,
+      age: Number(row.age || 60),
+      gender: row.gender || 'Male',
+      mobile: row.mobile,
+      alternateMobile: row.alternate_mobile || undefined,
+      address: row.address,
+      panchayatWard: row.panchayat_ward,
+      district: row.district,
+      state: row.state || 'Bihar',
+      familyContactName: row.family_contact_name,
+      emergencyContact: row.emergency_contact,
+      photoUrl,
+      idProofUrl,
+      idProofName: row.id_proof_name || undefined,
+      specialAssistance: row.special_assistance || undefined,
+      status: row.status || 'Pending',
+      issueDate: row.issue_date || undefined,
+      adminRemarks: row.admin_remarks || undefined,
+      rejectionReason: row.rejection_reason || undefined,
+      approvedBy: row.approved_by || undefined,
+      approvedAt: row.approved_at || undefined,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at || undefined,
+    };
+  }
+
+  async function generateNextSeniorRespectCardNumber(): Promise<string> {
+    const yr = new Date().getFullYear();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('generate_senior_respect_card_number');
+        if (!error && typeof data === 'string' && data.startsWith('LKST-SRC-')) {
+          return data;
+        }
+      } catch {
+        // Fallback below
+      }
+      const { count } = await supabase
+        .from('senior_respect_applications')
+        .select('id', { count: 'exact', head: true })
+        .not('card_number', 'is', null);
+      const nextNum = (count || 0) + 1;
+      const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+      return `LKST-SRC-${yr}-${String(nextNum).padStart(4, '0')}`;
+      void randSuffix;
+    }
+    return `LKST-SRC-${yr}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+  }
+
+  // 9A. Public Registration Endpoint (Validates all 15 fields & Blocks Duplicate Registrations)
+  app.post('/api/senior-respect/register', async (req: Request, res: Response) => {
+    try {
+      if (!supabase) {
+        return res.status(503).json({
+          success: false,
+          code: 'SUPABASE_SERVICE_UNAVAILABLE',
+          error: 'Database service role not configured on server.',
+        });
+      }
+
+      const b = req.body || {};
+      const fullName = String(b.fullName || '').trim().slice(0, 120);
+      const guardianName = String(b.guardianName || '').trim().slice(0, 120);
+      const dob = String(b.dob || '').trim().slice(0, 20);
+      const age = Number(b.age);
+      const gender = ['Male', 'Female', 'Other'].includes(b.gender) ? b.gender : 'Male';
+      const mobile = String(b.mobile || '').replace(/\D/g, '').slice(-10);
+      const alternateMobile = String(b.alternateMobile || '').replace(/\D/g, '').slice(-10);
+      const address = String(b.address || '').trim().slice(0, 350);
+      const panchayatWard = String(b.panchayatWard || '').trim().slice(0, 120);
+      const district = String(b.district || '').trim().slice(0, 80);
+      const state = String(b.state || 'Bihar').trim().slice(0, 80) || 'Bihar';
+      const familyContactName = String(b.familyContactName || '').trim().slice(0, 120);
+      const emergencyContact = String(b.emergencyContact || '').replace(/\D/g, '').slice(-10);
+      const specialAssistance = String(b.specialAssistance || '').trim().slice(0, 500);
+      const idProofName = String(b.idProofName || '').trim().slice(0, 120);
+
+      if (!fullName || !guardianName || !dob || !address || !panchayatWard || !district || !familyContactName) {
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          error: 'Please complete all required fields.',
+        });
+      }
+      if (mobile.length !== 10) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_MOBILE',
+          error: 'Valid 10-digit mobile number is required.',
+        });
+      }
+      if (emergencyContact.length !== 10) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_EMERGENCY_CONTACT',
+          error: 'Valid 10-digit emergency contact number is required.',
+        });
+      }
+      if (!Number.isFinite(age) || age < 50 || age > 125) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_AGE',
+          error: 'Applicant age must be between 50 and 125 years.',
+        });
+      }
+
+      // Duplicate Registration Prevention Check (mobile + DOB OR mobile + normalized full name)
+      const { data: existingRows, error: dupErr } = await supabase
+        .from('senior_respect_applications')
+        .select('id, application_number, full_name, dob, status')
+        .eq('mobile', mobile)
+        .neq('status', 'Rejected')
+        .limit(10);
+
+      if (dupErr) {
+        if (dupErr.code === '42P01' || dupErr.code === 'PGRST205') {
+          return res.status(503).json({
+            success: false,
+            code: 'TABLE_NOT_MIGRATED',
+            error: 'Senior Respect Card database tables need to be created in Supabase SQL Editor.',
+          });
+        }
+        return res.status(500).json({ success: false, error: dupErr.message });
+      }
+
+      const duplicate = (existingRows || []).find(
+        (r: any) =>
+          String(r.dob || '').trim() === dob ||
+          String(r.full_name || '').trim().toLowerCase() === fullName.toLowerCase()
+      );
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_REGISTRATION',
+          existingApplicationNumber: duplicate.application_number,
+          error: `Duplicate registration blocked. Application ${duplicate.application_number} already exists.`,
+        });
+      }
+
+      const yr = new Date().getFullYear();
+      const rand4 = String(crypto.randomInt(1000, 9999));
+      const appNumber = `LKST-SRC-APP-${yr}-${rand4}`;
+      const recordId = `src-${Date.now()}-${rand4}`;
+      const nowIso = new Date().toISOString();
+
+      const safePhoto = sanitizeSrMediaDataUrl(b.photoUrl, 450_000);
+      const safeIdProof = sanitizeSrMediaDataUrl(b.idProofUrl, 650_000);
+
+      const storedPhotoUrl = await uploadSrMediaToStorage(safePhoto, 'photos', recordId);
+      const storedIdProofUrl = await uploadSrMediaToStorage(safeIdProof, 'id-proofs', recordId);
+
+      const { data: inserted, error: insErr } = await supabase
+        .from('senior_respect_applications')
+        .insert({
+          id: recordId,
+          application_number: appNumber,
+          full_name: fullName,
+          guardian_name: guardianName,
+          dob,
+          age: Math.round(age),
+          gender,
+          mobile,
+          alternate_mobile: alternateMobile || null,
+          address,
+          panchayat_ward: panchayatWard,
+          district,
+          state,
+          family_contact_name: familyContactName,
+          emergency_contact: emergencyContact,
+          photo_url: storedPhotoUrl,
+          id_proof_url: storedIdProofUrl,
+          id_proof_name: idProofName || null,
+          special_assistance: specialAssistance || null,
+          status: 'Pending',
+          created_at: nowIso,
+          updated_at: nowIso,
+        })
+        .select('id, application_number, status, created_at')
+        .single();
+
+      if (insErr) {
+        if (insErr.code === '23505') {
+          return res.status(409).json({
+            success: false,
+            code: 'DUPLICATE_REGISTRATION',
+            error: 'Duplicate registration detected for this elder.',
+          });
+        }
+        return res.status(500).json({ success: false, error: insErr.message });
+      }
+
+      return res.status(201).json({
+        success: true,
+        application: {
+          id: inserted.id,
+          applicationNumber: inserted.application_number,
+          status: inserted.status,
+          createdAt: inserted.created_at,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 9B. Public ZERO-PII QR Verification Endpoint
+  // Strictly returns ONLY non-sensitive authenticity fields (NO phone, address, DOB, or ID proof)
+  app.get('/api/senior-respect/verify', async (req: Request, res: Response) => {
+    try {
+      const cleanCode = String(req.query.code || '')
+        .replace(/[^A-Za-z0-9\-]/g, '')
+        .trim()
+        .toUpperCase()
+        .slice(0, 40);
+
+      if (cleanCode.length < 6) {
+        return res.status(400).json({
+          success: false,
+          found: false,
+          valid: false,
+          error: 'Enter a valid Card Number or Application Number.',
+        });
+      }
+
+      if (!supabase) {
+        return res.status(503).json({
+          success: false,
+          code: 'SUPABASE_SERVICE_UNAVAILABLE',
+          error: 'Database service role not configured on server.',
+        });
+      }
+
+      const { data, error } = await supabase
+        .from('senior_respect_applications')
+        .select('application_number, card_number, full_name, status, issue_date')
+        .or(`card_number.ilike.${cleanCode},application_number.ilike.${cleanCode},verification_token.ilike.${cleanCode}`)
+        .limit(1);
+
+      if (error) {
+        return res.status(500).json({ success: false, found: false, valid: false, error: error.message });
+      }
+
+      const row = data?.[0];
+      if (!row) {
+        return res.json({
+          success: true,
+          found: false,
+          valid: false,
+        });
+      }
+
+      return res.json({
+        success: true,
+        found: true,
+        valid: row.status === 'Approved' && Boolean(row.card_number),
+        status: row.status,
+        applicationNumber: row.application_number,
+        cardNumber: row.card_number || undefined,
+        fullName: row.full_name,
+        issueDate: row.issue_date || undefined,
+        trustName: 'Luv Kush Seva Trust, Rajgir, Bihar',
+        founderName: 'Satyendra Kumar',
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, found: false, valid: false, error: err.message });
+    }
+  });
+
+  // 9C. Public Card Status & Download Lookup (Requires matching DOB; returns card-face fields ONLY)
+  app.post('/api/senior-respect/lookup', async (req: Request, res: Response) => {
+    try {
+      const rawQuery = String(req.body?.query || '').trim();
+      const dob = String(req.body?.dob || '').trim();
+      const cleanToken = rawQuery.replace(/[^A-Za-z0-9\-]/g, '').toUpperCase().slice(0, 40);
+      const digits = rawQuery.replace(/\D/g, '').slice(-10);
+
+      if (cleanToken.length < 6 || dob.length < 8) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please enter Application/Card/Mobile Number and Date of Birth.',
+        });
+      }
+
+      if (!supabase) {
+        return res.status(503).json({
+          success: false,
+          code: 'SUPABASE_SERVICE_UNAVAILABLE',
+          error: 'Database service role not configured on server.',
+        });
+      }
+
+      const orParts = [
+        `card_number.ilike.${cleanToken}`,
+        `application_number.ilike.${cleanToken}`,
+      ];
+      if (digits.length === 10) {
+        orParts.push(`mobile.eq.${digits}`);
+      }
+
+      const { data, error } = await supabase
+        .from('senior_respect_applications')
+        .select('id, application_number, card_number, full_name, status, issue_date, photo_url, rejection_reason, created_at')
+        .eq('dob', dob)
+        .or(orParts.join(','))
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (error) {
+        return res.status(500).json({ success: false, error: error.message });
+      }
+
+      const row = data?.[0];
+      if (!row) {
+        return res.json({ success: true, record: null });
+      }
+
+      const photoUrl = await resolveSrStorageUrl(row.photo_url);
+      return res.json({
+        success: true,
+        record: {
+          id: row.id,
+          applicationNumber: row.application_number,
+          cardNumber: row.card_number || undefined,
+          fullName: row.full_name,
+          status: row.status,
+          issueDate: row.issue_date || undefined,
+          photoUrl,
+          rejectionReason: row.rejection_reason || undefined,
+          createdAt: row.created_at,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 9D. Protected Admin: List all Senior Respect Card applications (full private PII)
+  app.get('/api/admin/senior-respect/applications', requireAdminAuth, async (_req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { data, error } = await supabase
+      .from('senior_respect_applications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (error) {
+      return res.status(500).json({ success: false, code: error.code, error: error.message });
+    }
+
+    const mapped = await Promise.all((data || []).map((r: any) => mapSeniorRespectRow(r, true)));
+    return res.json({ success: true, applications: mapped });
+  });
+
+  // 9E. Protected Admin: Edit Application Information
+  app.patch('/api/admin/senior-respect/applications/:id', requireAdminAuth, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { id } = req.params;
+    const b = req.body || {};
+    const nowIso = new Date().toISOString();
+
+    const updateFields: Record<string, any> = { updated_at: nowIso };
+    if (b.fullName !== undefined) updateFields.full_name = String(b.fullName).trim().slice(0, 120);
+    if (b.guardianName !== undefined) updateFields.guardian_name = String(b.guardianName).trim().slice(0, 120);
+    if (b.dob !== undefined) updateFields.dob = String(b.dob).trim().slice(0, 20);
+    if (b.age !== undefined) updateFields.age = Math.max(50, Math.min(125, Number(b.age) || 60));
+    if (b.gender !== undefined && ['Male', 'Female', 'Other'].includes(b.gender)) updateFields.gender = b.gender;
+    if (b.mobile !== undefined) updateFields.mobile = String(b.mobile).replace(/\D/g, '').slice(-10);
+    if (b.alternateMobile !== undefined) updateFields.alternate_mobile = String(b.alternateMobile).replace(/\D/g, '').slice(-10) || null;
+    if (b.address !== undefined) updateFields.address = String(b.address).trim().slice(0, 350);
+    if (b.panchayatWard !== undefined) updateFields.panchayat_ward = String(b.panchayatWard).trim().slice(0, 120);
+    if (b.district !== undefined) updateFields.district = String(b.district).trim().slice(0, 80);
+    if (b.state !== undefined) updateFields.state = String(b.state).trim().slice(0, 80) || 'Bihar';
+    if (b.familyContactName !== undefined) updateFields.family_contact_name = String(b.familyContactName).trim().slice(0, 120);
+    if (b.emergencyContact !== undefined) updateFields.emergency_contact = String(b.emergencyContact).replace(/\D/g, '').slice(-10);
+    if (b.specialAssistance !== undefined) updateFields.special_assistance = String(b.specialAssistance).trim().slice(0, 500) || null;
+    if (b.adminRemarks !== undefined) updateFields.admin_remarks = String(b.adminRemarks).trim().slice(0, 400) || null;
+    if (b.idProofName !== undefined) updateFields.id_proof_name = String(b.idProofName).trim().slice(0, 120) || null;
+
+    if (typeof b.photoUrl === 'string' && b.photoUrl.startsWith('data:')) {
+      const safePhoto = sanitizeSrMediaDataUrl(b.photoUrl, 450_000);
+      if (safePhoto) {
+        updateFields.photo_url = await uploadSrMediaToStorage(safePhoto, 'photos', id);
+      }
+    }
+    if (typeof b.idProofUrl === 'string' && b.idProofUrl.startsWith('data:')) {
+      const safeProof = sanitizeSrMediaDataUrl(b.idProofUrl, 650_000);
+      if (safeProof) {
+        updateFields.id_proof_url = await uploadSrMediaToStorage(safeProof, 'id-proofs', id);
+      }
+    }
+
+    const { data, error } = await supabase
+      .from('senior_respect_applications')
+      .update(updateFields)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+    return res.json({ success: true, application: await mapSeniorRespectRow(data, true) });
+  });
+
+  // 9F. Protected Admin: Approve / Reject Application (Auto-generates Card Number & Issue Date on Approval)
+  app.patch('/api/admin/senior-respect/applications/:id/decision', requireAdminAuth, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { id } = req.params;
+    const { status, adminRemarks, rejectionReason } = req.body || {};
+    if (!['Pending', 'Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'Invalid status.' });
+    }
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('senior_respect_applications')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return res.status(404).json({ success: false, error: 'Application not found.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const todayDate = nowIso.split('T')[0];
+    const adminUser = (req as any).adminUser || 'Admin';
+
+    const updatePayload: Record<string, any> = {
+      status,
+      admin_remarks: adminRemarks !== undefined ? String(adminRemarks).trim().slice(0, 400) : existing.admin_remarks,
+      updated_at: nowIso,
+    };
+
+    if (status === 'Approved') {
+      const cardNumber = existing.card_number || (await generateNextSeniorRespectCardNumber());
+      const verificationToken =
+        existing.verification_token || `SRC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      updatePayload.card_number = cardNumber;
+      updatePayload.verification_token = verificationToken;
+      updatePayload.issue_date = existing.issue_date || todayDate;
+      updatePayload.approved_by = adminUser;
+      updatePayload.approved_at = nowIso;
+      updatePayload.rejection_reason = null;
+    } else if (status === 'Rejected') {
+      updatePayload.rejection_reason = String(rejectionReason || adminRemarks || '').trim().slice(0, 400) || null;
+    }
+
+    const { data: updated, error: updErr } = await supabase
+      .from('senior_respect_applications')
+      .update(updatePayload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (updErr) {
+      return res.status(500).json({ success: false, error: updErr.message });
+    }
+
+    return res.json({ success: true, application: await mapSeniorRespectRow(updated, true) });
+  });
+
+  // 9G. Protected Admin: Delete Application
+  app.delete('/api/admin/senior-respect/applications/:id', requireAdminAuth, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { error } = await supabase
+      .from('senior_respect_applications')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+    return res.json({ success: true });
+  });
+
+  // 9H. Protected Admin: Assistance & Service Management Logs
+  app.get('/api/admin/senior-respect/services', requireAdminAuth, async (_req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { data, error } = await supabase
+      .from('senior_respect_services')
+      .select('*')
+      .order('service_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (error) {
+      return res.status(500).json({ success: false, code: error.code, error: error.message });
+    }
+
+    return res.json({
+      success: true,
+      services: (data || []).map((row: any) => ({
+        id: row.id,
+        applicationId: row.application_id,
+        cardNumber: row.card_number || undefined,
+        beneficiaryName: row.beneficiary_name,
+        serviceType: row.service_type,
+        serviceDate: row.service_date,
+        details: row.details,
+        location: row.location || undefined,
+        providedBy: row.provided_by || 'Luv Kush Seva Trust',
+        remarks: row.remarks || undefined,
+        createdAt: row.created_at,
+      })),
+    });
+  });
+
+  app.post('/api/admin/senior-respect/services', requireAdminAuth, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const b = req.body || {};
+    const applicationId = String(b.applicationId || '').trim();
+    const serviceType = String(b.serviceType || '').trim();
+    const serviceDate = String(b.serviceDate || new Date().toISOString().split('T')[0]).trim().slice(0, 20);
+    const details = String(b.details || '').trim().slice(0, 400);
+    const beneficiaryName = String(b.beneficiaryName || '').trim().slice(0, 120);
+    const cardNumber = String(b.cardNumber || '').trim().slice(0, 40);
+    const location = String(b.location || '').trim().slice(0, 180);
+    const providedBy = String(b.providedBy || (req as any).adminUser || 'Luv Kush Seva Trust').trim().slice(0, 120);
+    const remarks = String(b.remarks || '').trim().slice(0, 350);
+
+    if (!applicationId || !beneficiaryName || !details || !ALLOWED_SR_SERVICES.has(serviceType)) {
+      return res.status(400).json({ success: false, error: 'Valid elder record, service type, and details are required.' });
+    }
+
+    const { data, error } = await supabase
+      .from('senior_respect_services')
+      .insert({
+        application_id: applicationId,
+        card_number: cardNumber || null,
+        beneficiary_name: beneficiaryName,
+        service_type: serviceType,
+        service_date: serviceDate,
+        details,
+        location: location || null,
+        provided_by: providedBy,
+        remarks: remarks || null,
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+
+    return res.status(201).json({
+      success: true,
+      service: {
+        id: data.id,
+        applicationId: data.application_id,
+        cardNumber: data.card_number || undefined,
+        beneficiaryName: data.beneficiary_name,
+        serviceType: data.service_type,
+        serviceDate: data.service_date,
+        details: data.details,
+        location: data.location || undefined,
+        providedBy: data.provided_by,
+        remarks: data.remarks || undefined,
+        createdAt: data.created_at,
+      },
+    });
+  });
+
+  app.delete('/api/admin/senior-respect/services/:id', requireAdminAuth, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, code: 'SUPABASE_SERVICE_UNAVAILABLE', error: 'Database service role not configured.' });
+    }
+    const { error } = await supabase.from('senior_respect_services').delete().eq('id', req.params.id);
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+    return res.json({ success: true });
+  });
+
   // Vite integration: middleware in dev, static serving in prod
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.resolve(__dirname, 'dist')));

@@ -218,6 +218,50 @@ export const ServicesPage: React.FC = () => {
         </p>
       </div>
 
+      {/* Featured Card: बुजुर्ग सम्मान कार्ड (Senior Citizen Respect Card) */}
+      <div className="bg-gradient-to-br from-[#fffdf7] via-amber-50 to-orange-50 rounded-3xl p-6 sm:p-8 shadow-sm border-2 border-amber-300 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+        <div className="space-y-2.5 max-w-3xl">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-orange-800">
+            <span>Luv Kush Seva Trust, Rajgir, Bihar</span>
+            <span aria-hidden="true">·</span>
+            <span>{language === 'en' ? 'Senior Citizen Initiative' : 'वरिष्ठ नागरिक सम्मान पहल'}</span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black text-stone-900">
+            बुजुर्ग सम्मान कार्ड (Senior Citizen Respect Card)
+          </h2>
+          <p className="text-sm sm:text-base font-bold text-orange-800">
+            “माता-पिता समान बुजुर्गों की सेवा ही हमारा धर्म है।”
+          </p>
+          <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+            {language === 'en'
+              ? 'Open to all eligible senior citizens (married, unmarried, or childless) with equal respect, QR-verified digital card, and priority care for economically weaker elders.'
+              : 'सभी पात्र वरिष्ठ नागरिकों (विवाहित, अविवाहित या निःसंतान) के लिए समान सम्मान, QR कोड सत्यापित डिजिटल कार्ड एवं आर्थिक रूप से कमजोर बुजुर्गों को प्राथमिकता सहायता।'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCurrentPage('senior-respect-card', { tab: 'apply' })}
+            className="px-5 py-3.5 bg-orange-700 hover:bg-orange-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <Award className="w-4 h-4 text-amber-200 shrink-0" />
+            <span>
+              {language === 'en'
+                ? 'Apply for Senior Citizen Respect Card'
+                : 'Apply / आवेदन करें'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentPage('senior-respect-card', { tab: 'know-more' })}
+            className="px-5 py-3.5 bg-white hover:bg-amber-50 text-orange-900 border border-amber-300 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Info className="w-4 h-4 text-orange-700 shrink-0" />
+            <span>{language === 'en' ? 'Know More' : 'और जानें (Know More)'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Special Highlight Banner: Kanya Vivah Sahayata */}
       <div className="bg-gradient-to-r from-rose-900 via-red-800 to-rose-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg border-2 border-amber-400/50 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-left">

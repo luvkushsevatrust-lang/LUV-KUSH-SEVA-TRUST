@@ -53,6 +53,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
         { id: 'service-education', label: t.nav.education },
         { id: 'service-medical', label: t.nav.medical },
         {
+          id: 'senior-respect-card',
+          label:
+            language === 'en'
+              ? 'Senior Citizen Respect Card'
+              : 'बुजुर्ग सम्मान कार्ड',
+        },
+        {
           id: 'kanya-vivah-registration',
           label:
             language === 'en'
@@ -145,11 +152,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
                       }`}
                     >
                       <span>{link.label}</span>
-                      <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-stone-400 transition-transform duration-200 ${
+                          servicesDropdownOpen ? 'rotate-180 text-orange-600' : ''
+                        }`}
+                      />
                     </button>
 
                     {servicesDropdownOpen && (
-                      <div className="absolute top-full left-0 w-64 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                      <div className="absolute top-full left-0 w-64 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50 lkst-dropdown-open">
                         {link.items?.map((item) => (
                           <button
                             key={item.id}
@@ -257,11 +268,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
                 <button className="px-3 py-2 rounded-lg text-sm font-semibold text-stone-700 hover:text-orange-600 hover:bg-orange-50 border border-stone-200 inline-flex items-center space-x-1.5 cursor-pointer">
                   <LogIn className="w-4 h-4" />
                   <span>{t.nav.login}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-stone-400 transition-transform duration-200 ${
+                      loginDropdownOpen ? 'rotate-180 text-orange-600' : ''
+                    }`}
+                  />
                 </button>
 
                 {loginDropdownOpen && (
-                  <div className="absolute top-full right-0 w-48 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50">
+                  <div className="absolute top-full right-0 w-48 bg-white rounded-xl shadow-xl border border-stone-100 py-2 mt-1 z-50 lkst-dropdown-open">
                     <button
                       onClick={() => handleNavClick('student-login')}
                       className="w-full text-left px-4 py-2.5 text-sm text-stone-700 hover:bg-orange-50 hover:text-orange-600 flex items-center space-x-2 cursor-pointer"
@@ -311,7 +326,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-stone-200 px-4 pt-3 pb-6 space-y-1 shadow-xl animate-in slide-in-from-top-2">
+        <div className="lg:hidden bg-white border-b border-stone-200 px-4 pt-3 pb-6 space-y-1 shadow-xl lkst-drawer-open">
           {/* Quick status check button on mobile */}
           <div className="flex items-center gap-2 pb-3 mb-2 border-b border-stone-100">
             <button
@@ -343,6 +358,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStatusModal }) => {
           >
             <Award className="w-4 h-4 text-amber-600" />
             <span>{language === 'en' ? 'Become a Life Member (₹5,000)' : 'आजीवन सदस्य बनें (₹5,000)'}</span>
+          </button>
+
+          <button
+            onClick={() => handleNavClick('senior-respect-card')}
+            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 ${
+              currentPage === 'senior-respect-card'
+                ? 'bg-orange-100 text-orange-900'
+                : 'text-orange-900 bg-amber-50/80'
+            }`}
+          >
+            <Award className="w-4 h-4 text-orange-700 shrink-0" />
+            <span>
+              {language === 'en'
+                ? 'Senior Citizen Respect Card'
+                : 'बुजुर्ग सम्मान कार्ड (आवेदन / जांच)'}
+            </span>
           </button>
 
           <button

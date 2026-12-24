@@ -1,9 +1,188 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: 'Mukta', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     background-color: #F5EFE4;
+    overflow-x: hidden;
+  }
+
+  button:not(:disabled) {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 200ms ease,
+      color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 220ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.975);
+  }
+}
+
+/* =========================================================
+   GLOBAL SMOOTH OPEN & REVEAL ANIMATION SYSTEM
+========================================================= */
+@keyframes lkstPageOpen {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lkstTabOpen {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lkstSectionReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lkstCardCascade {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lkstBackdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes lkstModalPop {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lkstDropdownOpen {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lkstDrawerOpen {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Page & Tab transitions */
+.lkst-page-open {
+  animation: lkstPageOpen 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lkst-tab-open {
+  animation: lkstTabOpen 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Scroll-triggered section & staggered card reveal */
+.lkst-reveal-pending {
+  opacity: 0;
+  transform: translateY(26px);
+  will-change: opacity, transform;
+}
+
+.lkst-reveal-visible {
+  animation: lkstSectionReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lkst-reveal-visible .grid > div,
+.lkst-reveal-visible .grid > article {
+  animation: lkstCardCascade 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lkst-reveal-visible .grid > div:nth-child(1),
+.lkst-reveal-visible .grid > article:nth-child(1) { animation-delay: 40ms; }
+.lkst-reveal-visible .grid > div:nth-child(2),
+.lkst-reveal-visible .grid > article:nth-child(2) { animation-delay: 95ms; }
+.lkst-reveal-visible .grid > div:nth-child(3),
+.lkst-reveal-visible .grid > article:nth-child(3) { animation-delay: 150ms; }
+.lkst-reveal-visible .grid > div:nth-child(4),
+.lkst-reveal-visible .grid > article:nth-child(4) { animation-delay: 205ms; }
+.lkst-reveal-visible .grid > div:nth-child(5),
+.lkst-reveal-visible .grid > article:nth-child(5) { animation-delay: 260ms; }
+.lkst-reveal-visible .grid > div:nth-child(6),
+.lkst-reveal-visible .grid > article:nth-child(6) { animation-delay: 315ms; }
+
+/* Modals, Popups & Overlays (also powers existing .animate-fadeIn modals) */
+.fixed.inset-0 {
+  animation: lkstBackdropIn 0.22s ease-out both;
+}
+
+.animate-fadeIn,
+.lkst-modal-pop,
+.fixed.inset-0 > div {
+  animation: lkstModalPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Dropdowns & Mobile Drawer */
+.lkst-dropdown-open {
+  transform-origin: top center;
+  animation: lkstDropdownOpen 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lkst-drawer-open {
+  transform-origin: top center;
+  animation: lkstDrawerOpen 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .lkst-reveal-pending {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
@@ -11,6 +190,16 @@
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .lkst-reveal-pending,
+  .lkst-reveal-visible,
+  .lkst-page-open,
+  .lkst-tab-open {
+    opacity: 1 !important;
+    transform: none !important;
   }
   body {
     background: white !important;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TrustProvider, useTrust } from './context/TrustContext';
 import { TrustBannerHeader } from './components/TrustBannerHeader';
 import { Navbar } from './components/Navbar';
@@ -29,6 +29,7 @@ import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { TermsPage } from './pages/TermsPage';
 import { MembershipPage } from './pages/MembershipPage';
 import { KanyaVivahPage } from './pages/KanyaVivahPage';
+import { SeniorRespectCardPage } from './pages/SeniorRespectCardPage';
 import { OrphanagePdfContent } from './components/OrphanagePdfContent';
 import { OldAgePdfContent } from './components/OldAgePdfContent';
 import { BG_THEMES } from './data/bgThemeConfig';
@@ -45,12 +46,68 @@ const AppContent: React.FC = () => {
   } = useTrust();
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
   }, []);
+
+  // Smooth scroll-reveal choreography across every page's sections
+  useEffect(() => {
+    const container = mainRef.current;
+    if (!container) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const sections = Array.from(container.querySelectorAll('section'));
+    if (sections.length === 0) return;
+
+    const revealEl = (el: Element) => {
+      el.classList.remove('lkst-reveal-pending');
+      el.classList.add('lkst-reveal-visible');
+    };
+
+    const viewportH = window.innerHeight || 800;
+    const toObserve: Element[] = [];
+
+    sections.forEach((sec, idx) => {
+      sec.classList.remove('lkst-reveal-visible', 'lkst-reveal-pending');
+      const rect = sec.getBoundingClientRect();
+      // Above-the-fold or first hero section animates immediately with page open
+      if (idx === 0 || rect.top < viewportH * 0.92) {
+        revealEl(sec);
+      } else {
+        sec.classList.add('lkst-reveal-pending');
+        toObserve.push(sec);
+      }
+    });
+
+    if (toObserve.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            revealEl(entry.target);
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.01, rootMargin: '0px 0px 40px 0px' }
+    );
+
+    toObserve.forEach((el) => observer.observe(el));
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [currentPage]);
 
   const currentTheme = BG_THEMES[bgTheme] || BG_THEMES.sandalwood;
 
@@ -87,6 +144,9 @@ const AppContent: React.FC = () => {
       case 'kanya-vivah-registration':
       case 'kanya-vivah':
         return <KanyaVivahPage />;
+      case 'senior-respect-card':
+      case 'bujurg-samman-card':
+        return <SeniorRespectCardPage />;
       case 'volunteer-registration':
         return <VolunteerRegistrationPage />;
       case 'donation':
@@ -154,8 +214,13 @@ const AppContent: React.FC = () => {
       </div>
 
       {/* Main Dynamic View */}
-      <main className={`flex-1 ${activeIdCard || activeReceipt ? 'no-print' : ''}`}>
-        {renderCurrentPage()}
+      <main
+        ref={mainRef}
+        className={`flex-1 ${activeIdCard || activeReceipt ? 'no-print' : ''}`}
+      >
+        <div key={currentPage} className="lkst-page-open">
+          {renderCurrentPage()}
+        </div>
       </main>
 
       {/* Footer */}

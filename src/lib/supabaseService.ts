@@ -490,7 +490,125 @@ BEGIN
     CREATE POLICY "Service role only id_card_orders" ON public.id_card_orders FOR ALL TO service_role USING (true) WITH CHECK (true);
   END IF;
 END $$;
+
+-- ==============================================================================
+-- 10. SENIOR CITIZEN RESPECT CARD (बुजुर्ग सम्मान कार्ड) - ISOLATED & HARDENED
+-- ==============================================================================
+CREATE SEQUENCE IF NOT EXISTS public.senior_respect_card_seq START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS public.senior_respect_app_seq START WITH 1001 INCREMENT BY 1;
+
+CREATE TABLE IF NOT EXISTS public.senior_respect_applications (
+  id TEXT PRIMARY KEY,
+  application_number TEXT UNIQUE NOT NULL,
+  card_number TEXT UNIQUE,
+  verification_token TEXT UNIQUE,
+  full_name TEXT NOT NULL,
+  guardian_name TEXT NOT NULL,
+  dob TEXT NOT NULL,
+  age INTEGER NOT NULL CHECK (age >= 50 AND age <= 125),
+  gender TEXT NOT NULL CHECK (gender IN ('Male', 'Female', 'Other')),
+  mobile TEXT NOT NULL,
+  alternate_mobile TEXT,
+  address TEXT NOT NULL,
+  panchayat_ward TEXT NOT NULL,
+  district TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'Bihar',
+  family_contact_name TEXT NOT NULL,
+  emergency_contact TEXT NOT NULL,
+  photo_url TEXT,
+  id_proof_url TEXT,
+  id_proof_name TEXT,
+  special_assistance TEXT,
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  issue_date TEXT,
+  admin_remarks TEXT,
+  rejection_reason TEXT,
+  approved_by TEXT,
+  approved_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.senior_respect_services (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  application_id TEXT NOT NULL REFERENCES public.senior_respect_applications(id) ON DELETE CASCADE,
+  card_number TEXT,
+  beneficiary_name TEXT NOT NULL,
+  service_type TEXT NOT NULL CHECK (
+    service_type IN ('food_annadaan', 'clothing_distribution', 'health_assistance', 'needy_elder_support', 'respect_social_support')
+  ),
+  service_date TEXT NOT NULL,
+  details TEXT NOT NULL,
+  location TEXT,
+  provided_by TEXT NOT NULL DEFAULT 'Luv Kush Seva Trust',
+  remarks TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_senior_respect_mobile_dob ON public.senior_respect_applications (mobile, dob) WHERE status <> 'Rejected';
+CREATE INDEX IF NOT EXISTS idx_senior_respect_status ON public.senior_respect_applications (status);
+CREATE INDEX IF NOT EXISTS idx_senior_respect_card_number ON public.senior_respect_applications (card_number);
+CREATE INDEX IF NOT EXISTS idx_senior_respect_services_app ON public.senior_respect_services (application_id);
+
+ALTER TABLE public.senior_respect_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.senior_respect_services ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.senior_respect_applications FROM anon;
+REVOKE ALL ON public.senior_respect_services FROM anon;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'senior_respect_applications' AND policyname = 'Service role full access senior_respect_applications') THEN
+    CREATE POLICY "Service role full access senior_respect_applications" ON public.senior_respect_applications FOR ALL TO service_role USING (true) WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'senior_respect_applications' AND policyname = 'Authenticated admins manage senior_respect_applications') THEN
+    CREATE POLICY "Authenticated admins manage senior_respect_applications" ON public.senior_respect_applications FOR ALL TO authenticated USING ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin') WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'senior_respect_services' AND policyname = 'Service role full access senior_respect_services') THEN
+    CREATE POLICY "Service role full access senior_respect_services" ON public.senior_respect_services FOR ALL TO service_role USING (true) WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'senior_respect_services' AND policyname = 'Authenticated admins manage senior_respect_services') THEN
+    CREATE POLICY "Authenticated admins manage senior_respect_services" ON public.senior_respect_services FOR ALL TO authenticated USING ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin') WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  END IF;
+END $$;
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('senior-respect-media', 'senior-respect-media', false, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+ON CONFLICT (id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.verify_senior_respect_card(p_code TEXT)
+RETURNS TABLE (application_number TEXT, card_number TEXT, full_name TEXT, status TEXT, issue_date TEXT, trust_name TEXT, founder_name TEXT)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_clean TEXT;
+BEGIN
+  v_clean := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_code, '')), '[^A-Za-z0-9\\-]', '', 'g'));
+  IF LENGTH(v_clean) < 6 THEN RETURN; END IF;
+  RETURN QUERY SELECT a.application_number, a.card_number, a.full_name, a.status, a.issue_date, 'Luv Kush Seva Trust, Rajgir, Bihar'::TEXT, 'Satyendra Kumar'::TEXT
+  FROM public.senior_respect_applications a
+  WHERE UPPER(COALESCE(a.card_number, '')) = v_clean OR UPPER(a.application_number) = v_clean OR UPPER(COALESCE(a.verification_token, '')) = v_clean
+  LIMIT 1;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.verify_senior_respect_card(TEXT) TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.lookup_senior_respect_card(p_query TEXT, p_dob TEXT)
+RETURNS TABLE (id TEXT, application_number TEXT, card_number TEXT, full_name TEXT, status TEXT, issue_date TEXT, photo_url TEXT, rejection_reason TEXT, created_at TIMESTAMPTZ)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_clean TEXT; v_digits TEXT; v_dob TEXT;
+BEGIN
+  v_clean := UPPER(TRIM(COALESCE(p_query, '')));
+  v_digits := RIGHT(REGEXP_REPLACE(COALESCE(p_query, ''), '\\D', '', 'g'), 10);
+  v_dob := TRIM(COALESCE(p_dob, ''));
+  IF LENGTH(v_clean) < 6 OR LENGTH(v_dob) < 8 THEN RETURN; END IF;
+  RETURN QUERY SELECT a.id, a.application_number, a.card_number, a.full_name, a.status, a.issue_date, a.photo_url, a.rejection_reason, a.created_at
+  FROM public.senior_respect_applications a
+  WHERE a.dob = v_dob AND (UPPER(COALESCE(a.card_number, '')) = v_clean OR UPPER(a.application_number) = v_clean OR (LENGTH(v_digits) = 10 AND a.mobile = v_digits))
+  ORDER BY a.created_at DESC LIMIT 1;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.lookup_senior_respect_card(TEXT, TEXT) TO anon, authenticated;
 `;
+
+export const SENIOR_RESPECT_SQL_MIGRATION = SUPABASE_SQL_SCHEMA.slice(
+  SUPABASE_SQL_SCHEMA.indexOf('-- 10. SENIOR CITIZEN RESPECT CARD')
+);
 
 function getAdminToken(): string | null {
   try {

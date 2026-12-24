@@ -342,5 +342,76 @@ export interface MembershipAuditLog {
 
 export type BgTheme = 'sandalwood' | 'amber' | 'sand' | 'sage' | 'sky' | 'white';
 
+// ==============================================================================
+// SENIOR CITIZEN RESPECT CARD (बुजुर्ग सम्मान कार्ड)
+// ==============================================================================
+export type SeniorRespectStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export type SeniorRespectServiceType =
+  | 'food_annadaan' // भोजन एवं अन्नदान सेवा
+  | 'clothing_distribution' // वस्त्र वितरण
+  | 'health_assistance' // स्वास्थ्य सहायता
+  | 'needy_elder_support' // जरूरतमंद बुजुर्गों की सहायता
+  | 'respect_social_support'; // सम्मान एवं सामाजिक सहयोग
+
+export interface SeniorRespectApplication {
+  id: string;
+  applicationNumber: string; // e.g. LKST-SRC-APP-2026-1001
+  cardNumber?: string; // Auto-generated on approval: LKST-SRC-2026-0001
+  verificationToken?: string; // Non-PII public verification identifier
+  fullName: string; // 1. बुजुर्ग का पूरा नाम
+  guardianName: string; // 2. पिता/पति/पत्नी का नाम
+  dob: string; // 3. जन्मतिथि (YYYY-MM-DD)
+  age: number; // 4. आयु
+  gender: 'Male' | 'Female' | 'Other'; // 5. लिंग
+  mobile: string; // 6. मोबाइल नंबर
+  alternateMobile?: string; // 7. वैकल्पिक संपर्क नंबर
+  address: string; // 8. पूरा पता
+  panchayatWard: string; // 9. पंचायत / वार्ड
+  district: string; // 10a. जिला
+  state: string; // 10b. राज्य
+  familyContactName: string; // 11. परिवार में संपर्क व्यक्ति का नाम
+  emergencyContact: string; // 12. आपातकालीन संपर्क नंबर
+  photoUrl?: string; // 13. फोटो अपलोड
+  idProofUrl?: string; // 14. पहचान प्रमाण (वैकल्पिक) - Admin only
+  idProofName?: string;
+  specialAssistance?: string; // 15. विशेष सहायता की आवश्यकता (यदि हो)
+  status: SeniorRespectStatus;
+  issueDate?: string; // YYYY-MM-DD (stamped on approval)
+  adminRemarks?: string;
+  rejectionReason?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface SeniorRespectServiceLog {
+  id: string;
+  applicationId: string;
+  cardNumber?: string;
+  beneficiaryName: string;
+  serviceType: SeniorRespectServiceType;
+  serviceDate: string; // YYYY-MM-DD
+  details: string;
+  location?: string;
+  providedBy: string;
+  remarks?: string;
+  createdAt: string;
+}
+
+export interface SeniorRespectVerificationResult {
+  found: boolean;
+  valid: boolean;
+  status?: SeniorRespectStatus;
+  applicationNumber?: string;
+  cardNumber?: string;
+  fullName?: string;
+  issueDate?: string;
+  trustName?: string;
+  founderName?: string;
+  message?: string;
+}
+
 export * from './career';
 export * from './payment';

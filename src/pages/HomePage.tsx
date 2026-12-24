@@ -204,6 +204,55 @@ export const HomePage: React.FC = () => {
           </p>
         </div>
 
+        {/* Featured Highlight Card: बुजुर्ग सम्मान कार्ड (Senior Citizen Respect Card) */}
+        <div className="mb-8 rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-[#fffdf7] via-amber-50/70 to-orange-50/80 p-6 sm:p-8 shadow-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2.5 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-orange-800">
+                <span>{language === 'en' ? 'Luv Kush Seva Trust, Rajgir' : 'लव कुश सेवा ट्रस्ट, राजगीर'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{language === 'en' ? 'New Elder Dignity Initiative' : 'विशेष वरिष्ठ नागरिक सम्मान पहल'}</span>
+              </div>
+              <h3 className="text-2xl sm:text-3xl font-black text-stone-900 leading-tight">
+                {language === 'en'
+                  ? 'बुजुर्ग सम्मान कार्ड (Senior Citizen Respect Card)'
+                  : 'बुजुर्ग सम्मान कार्ड (Senior Citizen Respect Card)'}
+              </h3>
+              <p className="text-sm sm:text-base font-bold text-orange-800">
+                “माता-पिता समान बुजुर्गों की सेवा ही हमारा धर्म है।”
+              </p>
+              <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+                {language === 'en'
+                  ? 'Equal dignity for all eligible senior citizens — married, unmarried, or childless — with QR-verified digital Respect Card and priority welfare support for needy elders.'
+                  : 'विवाहित, अविवाहित या निःसंतान सभी पात्र वरिष्ठ नागरिकों के लिए समान सम्मान, QR कोड सत्यापित डिजिटल सम्मान कार्ड एवं जरूरतमंद बुजुर्गों को प्राथमिकता सहायता।'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCurrentPage('senior-respect-card', { tab: 'apply' })}
+                className="px-5 py-3 bg-orange-700 hover:bg-orange-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Award className="w-4 h-4 text-amber-200 shrink-0" />
+                <span>
+                  {language === 'en'
+                    ? 'Apply for Senior Citizen Respect Card'
+                    : 'बुजुर्ग सम्मान कार्ड हेतु आवेदन करें'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentPage('senior-respect-card', { tab: 'know-more' })}
+                className="px-5 py-3 bg-white hover:bg-amber-50 text-orange-900 border border-amber-300 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Info className="w-4 h-4 text-orange-700 shrink-0" />
+                <span>{language === 'en' ? 'Know More' : 'और जानें (Know More)'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         {/* 6 Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {CORE_SERVICES_DATA.map((service, idx) => {

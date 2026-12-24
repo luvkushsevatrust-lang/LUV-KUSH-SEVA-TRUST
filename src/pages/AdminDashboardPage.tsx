@@ -48,6 +48,7 @@ import {
 import { CareerAdminPanel } from '../components/CareerAdminPanel';
 import { MembershipAdminPanel } from '../components/MembershipAdminPanel';
 import { KanyaVivahAdminPanel } from '../components/KanyaVivahAdminPanel';
+import { SeniorRespectAdminPanel } from '../components/SeniorRespectAdminPanel';
 import {
   ApplicationStatus,
   ServiceCategory,
@@ -134,7 +135,7 @@ export const AdminDashboardPage: React.FC = () => {
   } = useTrust();
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'applications' | 'kanya_vivah' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
+    'overview' | 'applications' | 'kanya_vivah' | 'senior_respect' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
   >('overview');
   const [pendingKanyaVivahEditId, setPendingKanyaVivahEditId] = useState<string | null>(null);
 
@@ -1294,6 +1295,12 @@ export const AdminDashboardPage: React.FC = () => {
             icon: Heart,
             highlight: true,
           },
+          {
+            id: 'senior_respect',
+            label: language === 'en' ? 'Senior Respect Card' : 'बुजुर्ग सम्मान कार्ड',
+            icon: Award,
+            highlight: true,
+          },
           { id: 'careers', label: language === 'en' ? 'Careers & Jobs' : 'करियर एवं भर्ती', count: jobApplications.length, pending: jobApplications.filter((j) => j.status === 'Pending').length, icon: Briefcase, isCareer: true },
           { id: 'students', label: t.admin.tabStudents, count: totalStudents, pending: pendingStudents, icon: GraduationCap },
           { id: 'volunteers', label: t.admin.tabVolunteers, count: totalVolunteers, pending: pendingVolunteers, icon: UserCheck },
@@ -1346,6 +1353,8 @@ export const AdminDashboardPage: React.FC = () => {
         })}
       </div>
 
+      {/* Active Admin Tab Animated Container */}
+      <div key={activeTab} className="lkst-tab-open">
       {/* TAB 1: OVERVIEW / DASHBOARD */}
       {activeTab === 'overview' && (
         <div className="space-y-8">
@@ -5048,6 +5057,12 @@ export const AdminDashboardPage: React.FC = () => {
           onInitialEditConsumed={() => setPendingKanyaVivahEditId(null)}
         />
       )}
+
+      {/* TAB 13: SENIOR CITIZEN RESPECT CARD (बुजुर्ग सम्मान कार्ड) */}
+      {activeTab === 'senior_respect' && (
+        <SeniorRespectAdminPanel />
+      )}
+      </div>
 
       {/* ========================================================
           MODALS & DIALOGS

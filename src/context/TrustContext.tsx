@@ -510,9 +510,11 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
-  // Helper to determine initial page from browser URL pathname
+  // Helper to determine initial page from browser URL pathname or ?verify_src= QR link
   const getInitialPageFromUrl = (): string => {
     if (typeof window === 'undefined') return 'home';
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('verify_src')) return 'senior-respect-card';
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
     if (!path) return 'home';
     if (path === 'admit-card') return 'id-card';
@@ -521,7 +523,15 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Active navigation
   const [currentPage, setCurrentPageState] = useState<string>(() => getInitialPageFromUrl());
-  const [pageParams, setPageParams] = useState<Record<string, any>>({});
+  const [pageParams, setPageParams] = useState<Record<string, any>>(() => {
+    if (typeof window === 'undefined') return {};
+    const sp = new URLSearchParams(window.location.search);
+    const verifySrc = (sp.get('verify_src') || '').replace(/[^A-Za-z0-9\-]/g, '').trim().slice(0, 40);
+    if (verifySrc) {
+      return { tab: 'verify', verifyCode: verifySrc };
+    }
+    return {};
+  });
 
   // Active Receipts and Modals
   const [activeReceipt, setActiveReceipt] = useState<{
