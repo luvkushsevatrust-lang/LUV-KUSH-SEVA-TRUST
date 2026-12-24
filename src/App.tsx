@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { TrustProvider, useTrust } from './context/TrustContext';
 import { TrustBannerHeader } from './components/TrustBannerHeader';
 import { Navbar } from './components/Navbar';
@@ -46,7 +46,6 @@ const AppContent: React.FC = () => {
   } = useTrust();
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
-  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -54,57 +53,51 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
   }, []);
 
-  // Smooth scroll-reveal choreography across every page's sections
+  // Smooth scroll-reveal animation across sections and cards on page switch
   useEffect(() => {
-    const container = mainRef.current;
-    if (!container) return;
+    const mainEl = document.querySelector('main');
+    if (!mainEl) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    const targets = Array.from(
+      mainEl.querySelectorAll<HTMLElement>('section, form, article')
+    );
 
-    const sections = Array.from(container.querySelectorAll('section'));
-    if (sections.length === 0) return;
+    if (targets.length === 0) return;
 
-    const revealEl = (el: Element) => {
-      el.classList.remove('lkst-reveal-pending');
-      el.classList.add('lkst-reveal-visible');
-    };
-
-    const viewportH = window.innerHeight || 800;
-    const toObserve: Element[] = [];
-
-    sections.forEach((sec, idx) => {
-      sec.classList.remove('lkst-reveal-visible', 'lkst-reveal-pending');
-      const rect = sec.getBoundingClientRect();
-      // Above-the-fold or first hero section animates immediately with page open
-      if (idx === 0 || rect.top < viewportH * 0.92) {
-        revealEl(sec);
-      } else {
-        sec.classList.add('lkst-reveal-pending');
-        toObserve.push(sec);
-      }
-    });
-
-    if (toObserve.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      targets.forEach((el) => el.classList.add('lkst-reveal-visible'));
+      return;
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            revealEl(entry.target);
+            entry.target.classList.add('lkst-reveal-visible');
             observer.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0.01, rootMargin: '0px 0px 40px 0px' }
+      { threshold: 0.06, rootMargin: '0px 0px -30px 0px' }
     );
 
-    toObserve.forEach((el) => observer.observe(el));
+    targets.forEach((el, idx) => {
+      if (idx === 0) {
+        el.classList.remove('lkst-reveal');
+        el.classList.add('lkst-reveal-visible');
+      } else {
+        el.classList.add('lkst-reveal');
+        observer.observe(el);
+      }
+    });
+
+    // Safety fallback so nothing ever stays invisible
+    const fallbackTimer = window.setTimeout(() => {
+      targets.forEach((el) => el.classList.add('lkst-reveal-visible'));
+    }, 1200);
 
     return () => {
+      window.clearTimeout(fallbackTimer);
       observer.disconnect();
     };
   }, [currentPage]);
@@ -185,7 +178,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div 
-      className="min-h-screen flex flex-col text-slate-800 transition-colors duration-300"
+      className="min-h-screen flex flex-col text-stone-900 transition-colors duration-300"
       style={{ backgroundColor: currentTheme.bgHex }}
     >
       {/* Dynamic SEO & Social Metadata Head */}
@@ -210,15 +203,12 @@ const AppContent: React.FC = () => {
 
       {/* Top Authentic Banner - faithful to uploaded reference */}
       <div className="no-print">
-        <TrustBannerHeader />
+        <TrustBannerHeader onOpenStatusModal={() => setStatusModalOpen(true)} />
         <Navbar onOpenStatusModal={() => setStatusModalOpen(true)} />
       </div>
 
       {/* Main Dynamic View */}
-      <main
-        ref={mainRef}
-        className={`flex-1 ${activeIdCard || activeReceipt ? 'no-print' : ''}`}
-      >
+      <main className={`flex-1 ${activeIdCard || activeReceipt ? 'no-print' : ''}`}>
         <div key={currentPage} className="lkst-page-open">
           {renderCurrentPage()}
         </div>

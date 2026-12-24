@@ -16,9 +16,9 @@ import {
   AlertCircle,
   Trash2,
   Navigation,
-  MessageCircle,
   FileCheck,
 } from 'lucide-react';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 interface PlacementAddressModalProps {
   isOpen: boolean;
@@ -326,9 +326,9 @@ export const PlacementAddressModal: React.FC<PlacementAddressModalProps> = ({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold rounded-xl shadow-2xs transition-colors"
                   >
-                    <MessageCircle className="w-3.5 h-3.5 text-white" />
+                    <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
                     <span>WhatsApp</span>
                   </a>
                 </div>

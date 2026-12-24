@@ -14,9 +14,9 @@ import {
   User,
   Briefcase,
   Phone,
-  MessageCircle,
   HelpCircle,
 } from 'lucide-react';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 interface JobTrackingModalProps {
   isOpen: boolean;
@@ -345,9 +345,9 @@ export const JobTrackingModal: React.FC<JobTrackingModalProps> = ({
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold rounded-xl shadow-xs transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <WhatsAppIcon className="w-4 h-4 shrink-0" />
                   <span>{language === 'en' ? 'WhatsApp Support' : 'व्हाट्सएप सहायता'}</span>
                 </a>
               </div>

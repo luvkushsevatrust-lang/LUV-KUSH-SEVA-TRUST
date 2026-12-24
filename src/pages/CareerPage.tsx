@@ -19,6 +19,7 @@ import { JobVacancy, JobCategory } from '../types/career';
 import { CareerApplicationModal } from '../components/CareerApplicationModal';
 import { JobTrackingModal } from '../components/JobTrackingModal';
 import { PlacementAddressModal } from '../components/PlacementAddressModal';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
 
 export const CareerPage: React.FC = () => {
   const { jobs, placementAddress, settings, language } = useTrust();
@@ -124,30 +125,30 @@ export const CareerPage: React.FC = () => {
 
           {/* WhatsApp Support Bar */}
           <div className="mt-8 pt-6 border-t border-emerald-700/50 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-            <span className="font-semibold text-emerald-200 flex items-center gap-1.5">
-              <MessageCircle className="w-4 h-4 text-emerald-400" />
+            <span className="font-semibold text-emerald-200 flex items-center gap-2">
+              <WhatsAppIcon colored className="w-5 h-5 shrink-0" />
               {isHi ? 'सहायता एवं संपर्क (WhatsApp Support):' : 'Recruitment Helpdesk (WhatsApp):'}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => openWhatsApp('नौकरी संबंधी जानकारी / Job Information')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/60 hover:bg-emerald-600 text-white text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16a34a]/80 hover:bg-[#16a34a] text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                <Info className="w-3.5 h-3.5" />
+                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>{isHi ? 'नौकरी संबंधी जानकारी' : 'Job Information'}</span>
               </button>
               <button
                 onClick={() => openWhatsApp('ऑनलाइन फॉर्म सहायता / Application Support')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/60 hover:bg-emerald-600 text-white text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16a34a]/80 hover:bg-[#16a34a] text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                <Briefcase className="w-3.5 h-3.5" />
+                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>{isHi ? 'आवेदन सहायता' : 'Application Support'}</span>
               </button>
               <button
                 onClick={() => openWhatsApp('साक्षात्कार सहायता / Interview Assistance')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/60 hover:bg-emerald-600 text-white text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16a34a]/80 hover:bg-[#16a34a] text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                <PhoneCall className="w-3.5 h-3.5" />
+                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>{isHi ? 'साक्षात्कार सहायता' : 'Interview Assistance'}</span>
               </button>
             </div>

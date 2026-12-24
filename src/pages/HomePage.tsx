@@ -152,8 +152,6 @@ export const HomePage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-
-
               </div>
 
               {/* Fast Action Tiles */}
@@ -311,8 +309,6 @@ export const HomePage: React.FC = () => {
                       {service.id === 'orphanage' ? (language === 'en' ? 'Full Details' : 'विस्तृत विवरण') : (language === 'en' ? 'Service Info' : 'सेवा विवरण')}
                     </span>
                   </div>
-
-
                 </div>
 
                 {/* Card Body */}
@@ -979,4 +975,3 @@ export const HomePage: React.FC = () => {
     </div>
   );
 };
-

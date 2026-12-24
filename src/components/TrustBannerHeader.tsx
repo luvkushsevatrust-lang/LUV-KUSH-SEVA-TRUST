@@ -1,31 +1,43 @@
 import React from 'react';
 import { useTrust } from '../context/TrustContext';
-import { MapPin, Phone, Heart } from 'lucide-react';
+import { MapPin, Phone, Heart, ShieldCheck, Search } from 'lucide-react';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeColorSwitcher } from './ThemeColorSwitcher';
 import { SafeImage } from './SafeImage';
 import { TRUST_EMBLEM_LOGO } from '../assets';
 
-export const TrustBannerHeader: React.FC = () => {
+interface TrustBannerHeaderProps {
+  onOpenStatusModal?: () => void;
+}
+
+export const TrustBannerHeader: React.FC<TrustBannerHeaderProps> = ({ onOpenStatusModal }) => {
   const { settings, setCurrentPage, language, t } = useTrust();
 
   const activeLogoSrc = settings.logoUrl || TRUST_EMBLEM_LOGO;
 
   return (
-    <div className="w-full bg-slate-900 border-b border-amber-300/40 select-none shadow-md overflow-hidden">
-      {/* Top Red Tagline Ribbon with Theme Color Switcher & Language Switcher */}
-      <div className="bg-gradient-to-r from-red-700 via-red-600 to-red-700 py-1.5 px-3 text-center shadow-inner">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          {/* Left spacer / mobile indicator */}
-          <div className="hidden sm:flex items-center gap-1.5 text-amber-200 text-xs font-semibold">
+    <div className="w-full shadow-md select-none overflow-hidden">
+      {/* Top Crimson Bar */}
+      <div className="bg-gradient-to-r from-red-800 via-red-700 to-orange-700 text-white py-1.5 px-3 sm:px-4 border-b border-amber-400/40">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          {/* Left: Registration Status */}
+          <div className="hidden md:flex items-center gap-1.5 font-semibold text-amber-200">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span>{t.banner.govtRegd}</span>
+            <span className="text-white/40">|</span>
+            <span className="font-mono text-white">
+              {t.banner.regNumberLabel}: {settings.registrationNumber}
+            </span>
           </div>
 
-          {/* Center Tagline */}
-          <div className="flex-1 flex items-center justify-center gap-2 text-white font-semibold text-xs sm:text-sm tracking-wide">
-            <Heart className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300 animate-pulse shrink-0" />
-            <span>{language === 'en' ? 'Dedicated to Service, Education, Health and Humanity' : settings.tagline}</span>
-            <Heart className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300 animate-pulse shrink-0" />
+          {/* Center: Motto */}
+          <div className="flex-1 text-center font-bold tracking-wide text-amber-100 flex items-center justify-center gap-1.5 truncate">
+            <Heart className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0 hidden sm:inline" />
+            <span className="truncate">
+              {language === 'en'
+                ? '“Service is Our Duty, Humanity is Our Religion”'
+                : '“सेवा ही हमारा धर्म, मानवता ही हमारा कर्म।”'}
+            </span>
           </div>
 
           {/* Right: Theme Color & Language Switchers */}
@@ -36,117 +48,84 @@ export const TrustBannerHeader: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Banner Visual Frame - Faithful to uploaded reference */}
-      <div className="bg-gradient-to-b from-sky-50 via-white to-blue-50 py-3 px-3 sm:px-6 relative">
+      {/* Main Vibrant Banner */}
+      <div className="bg-gradient-to-r from-sky-50 via-white to-amber-50/70 py-3 sm:py-4 px-3 sm:px-6 border-b-2 border-red-600/80">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-4">
-          
-          {/* Left: Luv Kush Divine Emblem - Perfect Round Crest */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div 
-              onClick={() => setCurrentPage('home')}
-              className="cursor-pointer group flex items-center transition-transform hover:scale-105"
-              title={language === 'en' ? 'Luv Kush Seva Trust - Home' : 'लव कुश सेवा ट्रस्ट - मुख्य पृष्ठ'}
-            >
-              <div className="relative w-22 h-22 sm:w-26 sm:h-26 md:w-28 md:h-28 rounded-full border-4 border-amber-400 p-1 bg-white shadow-xl overflow-hidden flex items-center justify-center ring-4 ring-blue-900/10">
-                <SafeImage
-                  src={activeLogoSrc}
-                  alt="Luv Kush Seva Trust Emblem"
-                  className="w-full h-full object-contain rounded-full"
-                  loading="eager"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Center: Main Trust Typography in Red & Royal Blue */}
-          <div className="text-center flex-1 px-2">
-            <div 
-              onClick={() => setCurrentPage('home')}
-              className="cursor-pointer inline-block"
-            >
-              <div className="flex flex-wrap items-center justify-center gap-x-3 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black tracking-tight leading-none drop-shadow-sm">
-                <span className="text-red-600 font-extrabold hover:text-red-700 transition-colors">
-                  LUV KUSH
-                </span>
-                <span className="text-blue-900 font-black hover:text-blue-950 transition-colors">
-                  SEVA TRUST
-                </span>
-              </div>
-              <p className="text-sm sm:text-base font-bold text-slate-800 mt-1 tracking-wide">
-                ( {language === 'en' ? 'Luv Kush Seva Trust, Rajgir' : settings.nameHi} )
-              </p>
-            </div>
-
-            {/* Reg No Badge & Tagline Pill for Mobile / Desktop */}
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-              <span className="bg-gradient-to-r from-red-600 to-red-700 text-white font-bold text-xs sm:text-sm px-3.5 py-1 rounded-full shadow-sm border border-red-500 font-mono tracking-wide">
-                {t.banner.regNumberLabel} : {settings.registrationNumber}
-              </span>
-              <span className="bg-amber-400 text-slate-900 font-bold text-xs sm:text-sm px-3.5 py-1 rounded-full shadow-sm">
-                {language === 'en' ? 'Selfless Service is the Highest Duty' : settings.secondaryTagline}
-              </span>
-            </div>
-          </div>
-
-          {/* Right: Office & Chairperson Badge + Green Tree / Seva Seal */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Chairperson Badge */}
-            <div className="bg-gradient-to-b from-red-50 to-white border-2 border-red-600 rounded-xl p-2 text-center shadow-md min-w-[140px]">
-              <div className="bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-t tracking-wider">
-                {language === 'en' ? 'OFFICE' : 'कार्यालय'}
-              </div>
-              <div className="bg-red-100 text-red-800 text-xs font-bold py-0.5 px-2 my-0.5 rounded-sm">
-                {language === 'en' ? 'Chairperson' : 'अध्यक्ष'}
-              </div>
-              <div className="bg-blue-900 text-white font-bold text-sm sm:text-base px-2.5 py-1 rounded shadow-inner">
-                {language === 'en' ? 'Satyendra Kumar' : settings.chairpersonName}
-              </div>
-            </div>
-
-            {/* Secondary Green Nature/Seva Icon Emblem */}
-            <div className="hidden md:flex w-16 h-16 rounded-full border-2 border-emerald-500 bg-emerald-50 items-center justify-center p-1 shadow-md">
-              <svg viewBox="0 0 100 100" className="w-12 h-12 text-emerald-600" fill="currentColor">
-                <path d="M50 15 C35 15, 25 30, 30 45 C20 48, 15 60, 25 70 C35 80, 45 80, 50 90 C55 80, 65 80, 75 70 C85 60, 80 48, 70 45 C75 30, 65 15, 50 15 Z" fill="#15803d" opacity="0.85" />
-                <path d="M48 90 L52 90 L52 55 L48 55 Z" fill="#854d0e" />
-                <path d="M42 65 C45 60, 55 60, 58 65" stroke="#ffffff" strokeWidth="3" fill="none" />
-              </svg>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Address and Contact Yellow & Green Footer Strips */}
-        <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm">
-          {/* Address Strip */}
-          <div className="flex items-center gap-1.5 bg-amber-100/90 text-slate-900 font-semibold px-3 py-1.5 rounded-lg border border-amber-300 w-full sm:w-auto">
-            <MapPin className="w-4 h-4 text-red-600 shrink-0" />
-            <span className="font-bold text-red-700 shrink-0">{language === 'en' ? 'Address:' : 'पता :'}</span>
-            <span className="truncate">{language === 'en' ? 'Raispar, Near Cricket Stadium, Rajgir - 803116, Nalanda, Bihar' : settings.address}</span>
-          </div>
-
-          {/* Green WhatsApp / Contact Strip */}
-          <a
-            href={`tel:${settings.phone}`}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg shadow-sm transition-colors shrink-0 w-full sm:w-auto justify-center"
+          {/* Left & Center: Official Emblem + Trust Name */}
+          <div
+            onClick={() => setCurrentPage('home')}
+            className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-3 sm:gap-4 cursor-pointer group"
+            title={language === 'en' ? 'Luv Kush Seva Trust - Home' : 'लव कुश सेवा ट्रस्ट - मुख्य पृष्ठ'}
           >
-            <Phone className="w-4 h-4 text-yellow-300" />
-            <span>{language === 'en' ? 'Contact:' : 'संपर्क करें :'}</span>
-            <span className="tracking-wider font-mono text-sm sm:text-base text-yellow-200">
-              {settings.phone}
-            </span>
-          </a>
-        </div>
-      </div>
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full border-[3px] border-amber-400 p-1 bg-white shadow-lg overflow-hidden flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <SafeImage
+                src={activeLogoSrc}
+                alt="Luv Kush Seva Trust Emblem"
+                className="w-full h-full object-contain rounded-full"
+                loading="eager"
+              />
+            </div>
 
-      {/* Bottom Royal Blue Calling Ribbon */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-blue-900 py-1 px-4 text-center border-t border-amber-300/30">
-        <p className="text-amber-200 text-xs sm:text-sm font-semibold tracking-wide flex items-center justify-center gap-2">
-          <span>❧</span>
-          <span>{language === 'en' ? "Let's join hands in this noble mission of selfless service and humanity." : 'आइए, मिलकर सेवा के इस पवित्र कार्य में अपना सहयोग दें।'}</span>
-          <span>❧</span>
-        </p>
+            <div className="space-y-1">
+              <div className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-none drop-shadow-xs">
+                <span className="text-red-700">LUV KUSH</span>{' '}
+                <span className="text-blue-900">SEVA TRUST</span>
+              </div>
+              <p className="text-sm sm:text-base font-extrabold text-slate-800">
+                {language === 'en'
+                  ? 'Registered Charitable Trust • Rajgir, Nalanda, Bihar – 803116'
+                  : `${settings.nameHi}, राजगीर (नालंदा, बिहार – 803116)`}
+              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-mono font-bold">
+                  {t.banner.regNumberLabel}: {settings.registrationNumber}
+                </span>
+                <span className="text-red-700 font-bold">
+                  {language === 'en'
+                    ? 'Selfless Service is the Highest Duty'
+                    : settings.secondaryTagline}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Chairperson, Helpline & Application Status */}
+          <div className="flex flex-col sm:flex-row lg:flex-col items-center sm:items-stretch lg:items-end gap-2 shrink-0 w-full sm:w-auto">
+            <div className="bg-gradient-to-r from-red-700 to-red-800 text-white rounded-xl px-4 py-2 text-center lg:text-right shadow-md border border-amber-300/60 w-full sm:w-auto">
+              <span className="block text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                {language === 'en' ? 'Founder & Chairperson' : 'संस्थापक एवं अध्यक्ष'}
+              </span>
+              <strong className="block text-sm sm:text-base font-black text-white">
+                {language === 'en' ? 'Satyendra Kumar' : settings.chairpersonName}
+              </strong>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2 text-xs font-bold text-slate-700">
+              {onOpenStatusModal && (
+                <button
+                  type="button"
+                  onClick={onOpenStatusModal}
+                  className="inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 px-3 py-1 rounded-full font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Search className="w-3.5 h-3.5 text-blue-700" />
+                  <span>{t.nav.appStatus}</span>
+                </button>
+              )}
+              <a
+                href={`tel:${settings.phone}`}
+                className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-full font-mono transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                <span>+91 {settings.phone}</span>
+              </a>
+              <span className="hidden xl:inline-flex items-center gap-1 text-slate-600">
+                <MapPin className="w-3.5 h-3.5 text-red-600" />
+                <span>{language === 'en' ? 'Raispar, Rajgir' : 'राइसपर, राजगीर'}</span>
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
 };
-

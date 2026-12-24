@@ -5,11 +5,11 @@ import {
   Phone,
   Mail,
   Send,
-  MessageSquare,
   CheckCircle,
   Clock,
 } from 'lucide-react';
 import { SafeImage } from '../components/SafeImage';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
 import { TRUST_EMBLEM_LOGO } from '../assets';
 
 export const ContactPage: React.FC = () => {
@@ -19,10 +19,32 @@ export const ContactPage: React.FC = () => {
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState('');
+
+  const buildWhatsAppUrl = () => {
+    const cleanDigits = (settings.phone || '9470635412').replace(/\D/g, '');
+    const waNumber = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits || '919470635412';
+    const text =
+      language === 'en'
+        ? `Hello Luv Kush Seva Trust,\n\n*New Contact Message*\n*Name:* ${name.trim()}\n*Mobile:* ${mobile.trim()}\n*Subject:* ${subject.trim()}\n*Message:* ${message.trim()}`
+        : `नमस्ते लव कुश सेवा ट्रस्ट,\n\n*नया संपर्क संदेश*\n*नाम:* ${name.trim()}\n*मोबाइल:* ${mobile.trim()}\n*विषय:* ${subject.trim()}\n*संदेश:* ${message.trim()}`;
+    return `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`;
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const url = buildWhatsAppUrl();
+    setWhatsappUrl(url);
     setSent(true);
+
+    // Open WhatsApp via a real anchor element (safe in mobile browsers and iframes)
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (
@@ -144,10 +166,10 @@ export const ContactPage: React.FC = () => {
               <a
                 href={`https://wa.me/91${settings.phone}?text=${encodeURIComponent(language === 'en' ? 'Hello Luv Kush Seva Trust, I need information.' : 'नमस्ते लव कुश सेवा ट्रस्ट, मुझे जानकारी चाहिए।')}`}
                 target="_blank"
-                rel="noreferrer"
-                className="py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                rel="noopener noreferrer"
+                className="py-3 px-4 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <MessageSquare className="w-4 h-4" />
+                <WhatsAppIcon className="w-4 h-4 shrink-0" />
                 <span>{language === 'en' ? 'WhatsApp' : 'WhatsApp करें'}</span>
               </a>
             </div>
@@ -190,23 +212,42 @@ export const ContactPage: React.FC = () => {
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center space-y-3">
               <CheckCircle className="w-12 h-12 text-emerald-600 mx-auto" />
               <h3 className="text-lg font-bold text-emerald-900">
-                {t.contact.successMessage}
+                {language === 'en'
+                  ? 'WhatsApp Message Ready!'
+                  : 'WhatsApp पर संदेश तैयार है!'}
               </h3>
               <p className="text-xs text-slate-600 max-w-md mx-auto">
                 {language === 'en'
-                  ? 'Thank you for reaching out. We will get back to you soon.'
-                  : 'हमसे संपर्क करने के लिए धन्यवाद। हमारी टीम शीघ्र ही आपसे संपर्क करेगी।'}
+                  ? `Your message has been prepared for Luv Kush Seva Trust WhatsApp (+91 ${settings.phone}). If WhatsApp did not open automatically, tap the button below.`
+                  : `आपका संदेश लव कुश सेवा ट्रस्ट के WhatsApp (+91 ${settings.phone}) के लिए तैयार है। यदि WhatsApp अपने आप न खुला हो, तो नीचे दिए बटन पर क्लिक करें।`}
               </p>
-              <button
-                onClick={() => {
-                  setSent(false);
-                  setName('');
-                  setMessage('');
-                }}
-                className="px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
-              >
-                {language === 'en' ? 'Send Another Message' : 'अन्य संदेश भेजें'}
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <WhatsAppIcon className="w-4 h-4 shrink-0" />
+                    <span>{language === 'en' ? 'Open WhatsApp Now' : 'WhatsApp पर भेजें'}</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSent(false);
+                    setName('');
+                    setMobile('');
+                    setSubject('');
+                    setMessage('');
+                    setWhatsappUrl('');
+                  }}
+                  className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  {language === 'en' ? 'Send Another Message' : 'अन्य संदेश भेजें'}
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -270,10 +311,15 @@ export const ContactPage: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-sm rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-sm rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Send className="w-4 h-4" />
-                <span>{t.contact.sendBtn}</span>
+                <WhatsAppIcon className="w-4 h-4 shrink-0" />
+                <span>
+                  {language === 'en'
+                    ? 'Send Message on WhatsApp'
+                    : 'WhatsApp पर संदेश भेजें'}
+                </span>
+                <Send className="w-3.5 h-3.5" />
               </button>
             </form>
           )}
