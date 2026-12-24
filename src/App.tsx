@@ -173,6 +173,7 @@ const AppContent: React.FC = () => {
         return <AdminLoginPage />;
       case 'admin-dashboard':
         return <AdminDashboardPage />;
+      case 'privacy':
       case 'privacy-policy':
         return <PrivacyPolicyPage />;
       case 'terms':

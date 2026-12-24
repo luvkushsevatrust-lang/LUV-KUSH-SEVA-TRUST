@@ -263,13 +263,19 @@ export const Footer: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-6">
-            <button onClick={() => handleNav('privacy')} className="hover:text-stone-400 cursor-pointer">
+            <button
+              onClick={() => handleNav('privacy-policy')}
+              className="text-stone-300 hover:text-amber-300 font-medium transition-colors underline-offset-4 hover:underline cursor-pointer"
+            >
               {t.footer.privacyPolicy}
             </button>
-            <button onClick={() => handleNav('terms')} className="hover:text-stone-400 cursor-pointer">
+            <button
+              onClick={() => handleNav('terms')}
+              className="text-stone-300 hover:text-amber-300 font-medium transition-colors underline-offset-4 hover:underline cursor-pointer"
+            >
               {t.footer.terms}
             </button>
-            <button onClick={() => handleNav('contact')} className="hover:text-stone-400 cursor-pointer">
+            <button onClick={() => handleNav('contact')} className="hover:text-stone-300 transition-colors cursor-pointer">
               {t.nav.contact}
             </button>
           </div>
