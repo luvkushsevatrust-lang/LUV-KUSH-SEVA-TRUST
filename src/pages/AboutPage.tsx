@@ -29,9 +29,10 @@ export const AboutPage: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-5 relative aspect-video lg:aspect-auto min-h-[220px]">
           <SafeImage
-            src={HERO_TRUST_SEVA}
+            src="/assets/aistudio/DSC_0707_613a59bd.JPG"
+            fallbackSrc={HERO_TRUST_SEVA}
             alt="Luv Kush Seva Trust Humanitarian & Social Welfare Outreach"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent flex items-end p-4">
             <div className="text-white">
