@@ -10,6 +10,8 @@ import { safeSetItem } from '../utils/safeStorage';
 
 const LOCAL_APPS_KEY = 'lkst_senior_respect_apps_v1';
 const LOCAL_SERVICES_KEY = 'lkst_senior_respect_services_v1';
+const CLOUD_APP_CATEGORY = 'senior_respect_card';
+const CLOUD_SERVICE_CATEGORY = 'senior_respect_service';
 
 export const SENIOR_RESPECT_SERVICES_META: Record<
   SeniorRespectServiceType,
@@ -85,6 +87,12 @@ function writeLocalServices(logs: SeniorRespectServiceLog[]) {
   safeSetItem(LOCAL_SERVICES_KEY, JSON.stringify(logs));
 }
 
+function createVerificationToken(): string {
+  const yr = new Date().getFullYear();
+  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return `SRCV-${yr}-${rand}`;
+}
+
 function mapSupabaseAppRow(row: any): SeniorRespectApplication {
   return {
     id: row.id,
@@ -135,6 +143,159 @@ function mapSupabaseServiceRow(row: any): SeniorRespectServiceLog {
   };
 }
 
+function mapCloudApplicationRow(row: any): SeniorRespectApplication {
+  const raw = row?.raw_data || {};
+  return {
+    id: row.id,
+    applicationNumber: raw.applicationNumber || row.id,
+    cardNumber: raw.cardNumber || undefined,
+    verificationToken: raw.verificationToken || undefined,
+    fullName: row.full_name || raw.fullName || '',
+    guardianName: row.father_or_husband_name || raw.guardianName || '',
+    dob: row.dob || raw.dob || '',
+    age: Number(raw.age || 60),
+    gender: row.gender || raw.gender || 'Male',
+    mobile: row.mobile || raw.mobile || '',
+    alternateMobile: raw.alternateMobile || undefined,
+    address: row.address || raw.address || '',
+    panchayatWard: raw.panchayatWard || '',
+    district: row.district || raw.district || '',
+    state: row.state || raw.state || 'Bihar',
+    familyContactName: raw.familyContactName || '',
+    emergencyContact: raw.emergencyContact || '',
+    photoUrl: row.photo_url || raw.photoUrl || undefined,
+    idProofUrl: row.aadhaar_front_url || raw.idProofUrl || undefined,
+    idProofName: raw.idProofName || undefined,
+    specialAssistance: raw.specialAssistance || undefined,
+    status: (row.status || raw.status || 'Pending') as SeniorRespectStatus,
+    issueDate: raw.issueDate || undefined,
+    adminRemarks: raw.adminRemarks ?? row.remarks ?? undefined,
+    rejectionReason: raw.rejectionReason || undefined,
+    approvedBy: raw.approvedBy || undefined,
+    approvedAt: raw.approvedAt || undefined,
+    createdAt: row.submitted_at || raw.createdAt || new Date().toISOString(),
+    updatedAt: raw.updatedAt || row.submitted_at || undefined,
+  };
+}
+
+function buildCloudApplicationRow(app: SeniorRespectApplication): Record<string, any> {
+  return {
+    id: app.id,
+    service_category: CLOUD_APP_CATEGORY,
+    service_title_hi: 'बुजुर्ग सम्मान कार्ड',
+    full_name: app.fullName,
+    father_or_husband_name: app.guardianName,
+    dob: app.dob,
+    gender: app.gender,
+    mobile: app.mobile,
+    address: app.address,
+    state: app.state || 'Bihar',
+    district: app.district,
+    status: app.status || 'Pending',
+    submitted_at: app.createdAt || new Date().toISOString(),
+    remarks: app.adminRemarks || app.rejectionReason || null,
+    photo_url: app.photoUrl || null,
+    aadhaar_front_url: app.idProofUrl || null,
+    raw_data: {
+      kind: CLOUD_APP_CATEGORY,
+      applicationNumber: app.applicationNumber,
+      cardNumber: app.cardNumber || null,
+      verificationToken: app.verificationToken || null,
+      age: app.age,
+      alternateMobile: app.alternateMobile || null,
+      panchayatWard: app.panchayatWard,
+      familyContactName: app.familyContactName,
+      emergencyContact: app.emergencyContact,
+      idProofName: app.idProofName || null,
+      specialAssistance: app.specialAssistance || null,
+      issueDate: app.issueDate || null,
+      adminRemarks: app.adminRemarks || null,
+      rejectionReason: app.rejectionReason || null,
+      approvedBy: app.approvedBy || null,
+      approvedAt: app.approvedAt || null,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt || new Date().toISOString(),
+    },
+  };
+}
+
+function mapCloudServiceRow(row: any): SeniorRespectServiceLog {
+  const raw = row?.raw_data || {};
+  return {
+    id: row.id,
+    applicationId: raw.applicationId || '',
+    cardNumber: raw.cardNumber || undefined,
+    beneficiaryName: row.full_name || raw.beneficiaryName || '',
+    serviceType: (raw.serviceType || 'food_annadaan') as SeniorRespectServiceType,
+    serviceDate: raw.serviceDate || (row.submitted_at ? String(row.submitted_at).split('T')[0] : ''),
+    details: raw.details || row.remarks || '',
+    location: row.address || raw.location || undefined,
+    providedBy: raw.providedBy || 'Luv Kush Seva Trust',
+    remarks: raw.remarks || undefined,
+    createdAt: row.submitted_at || raw.createdAt || new Date().toISOString(),
+  };
+}
+
+function buildCloudServiceRow(log: SeniorRespectServiceLog): Record<string, any> {
+  return {
+    id: log.id,
+    service_category: CLOUD_SERVICE_CATEGORY,
+    service_title_hi: 'बुजुर्ग सम्मान सेवा रिकॉर्ड',
+    full_name: log.beneficiaryName,
+    mobile: log.cardNumber || log.applicationId || '0000000000',
+    address: log.location || 'Rajgir, Nalanda, Bihar',
+    status: 'Completed',
+    submitted_at: log.createdAt || new Date().toISOString(),
+    remarks: log.details,
+    raw_data: {
+      kind: CLOUD_SERVICE_CATEGORY,
+      applicationId: log.applicationId,
+      cardNumber: log.cardNumber || null,
+      beneficiaryName: log.beneficiaryName,
+      serviceType: log.serviceType,
+      serviceDate: log.serviceDate,
+      details: log.details,
+      location: log.location || null,
+      providedBy: log.providedBy || 'Luv Kush Seva Trust',
+      remarks: log.remarks || null,
+      createdAt: log.createdAt,
+    },
+  };
+}
+
+function computeNextAppNumber(existing: { applicationNumber?: string }[]): string {
+  const yr = new Date().getFullYear();
+  const prefix = `LKST-SRC-APP-${yr}-`;
+  let maxSerial = 1000;
+  for (const item of existing) {
+    const num = item.applicationNumber || '';
+    if (num.startsWith(prefix)) {
+      const parsed = parseInt(num.slice(prefix.length), 10);
+      if (Number.isFinite(parsed) && parsed > maxSerial) {
+        maxSerial = parsed;
+      }
+    }
+  }
+  const next = maxSerial + 1;
+  return `${prefix}${String(next).padStart(4, '0')}`;
+}
+
+function computeNextCardNumber(existing: { cardNumber?: string }[]): string {
+  const yr = new Date().getFullYear();
+  const prefix = `LKST-SRC-${yr}-`;
+  let maxSerial = 0;
+  for (const item of existing) {
+    const num = item.cardNumber || '';
+    if (num.startsWith(prefix)) {
+      const parsed = parseInt(num.slice(prefix.length), 10);
+      if (Number.isFinite(parsed) && parsed > maxSerial) {
+        maxSerial = parsed;
+      }
+    }
+  }
+  return `${prefix}${String(maxSerial + 1).padStart(4, '0')}`;
+}
+
 async function parseJsonSafe(res: Response): Promise<any | null> {
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (!ct.includes('application/json')) return null;
@@ -167,8 +328,103 @@ export interface SeniorRespectRegisterInput {
 
 export const SeniorRespectService = {
   /**
+   * 0. Auto-sync any previously saved local-only submissions from this browser up to live Supabase cloud
+   */
+  async syncPendingLocalApplications(): Promise<number> {
+    const localApps = readLocalApps();
+    const localServices = readLocalServices();
+    if (localApps.length === 0 && localServices.length === 0) return 0;
+
+    let syncedCount = 0;
+
+    try {
+      if (localApps.length > 0) {
+        const { data: cloudRows, error: cloudErr } = await supabase
+          .from('applications')
+          .select('id, mobile, dob, raw_data')
+          .eq('service_category', CLOUD_APP_CATEGORY)
+          .limit(500);
+
+        if (!cloudErr && Array.isArray(cloudRows)) {
+          const existingIds = new Set(cloudRows.map((r: any) => String(r.id).toUpperCase()));
+          const existingAppNos = new Set(
+            cloudRows.map((r: any) => String(r.raw_data?.applicationNumber || r.id).toUpperCase())
+          );
+          const existingMobileDob = new Set(
+            cloudRows.map((r: any) => `${String(r.mobile || '').replace(/\D/g, '').slice(-10)}|${r.dob || ''}`)
+          );
+
+          const updatedLocal: SeniorRespectApplication[] = [];
+          for (const app of localApps) {
+            const cleanMob = (app.mobile || '').replace(/\D/g, '').slice(-10);
+            const appNoUpper = (app.applicationNumber || '').toUpperCase();
+            const key = `${cleanMob}|${app.dob || ''}`;
+            const alreadyInCloud =
+              existingIds.has(app.id.toUpperCase()) ||
+              (appNoUpper && existingAppNos.has(appNoUpper)) ||
+              (cleanMob.length === 10 && existingMobileDob.has(key));
+
+            if (!alreadyInCloud) {
+              const cloudId = app.id.startsWith('src-local-')
+                ? app.applicationNumber || `LKST-SRC-APP-${Date.now()}`
+                : app.id;
+              const normalized: SeniorRespectApplication = {
+                ...app,
+                id: cloudId,
+                applicationNumber: app.applicationNumber || cloudId,
+                mobile: cleanMob || app.mobile,
+                verificationToken: app.verificationToken || createVerificationToken(),
+              };
+              const { error: upErr } = await supabase
+                .from('applications')
+                .upsert(buildCloudApplicationRow(normalized));
+              if (!upErr) {
+                syncedCount += 1;
+                existingIds.add(cloudId.toUpperCase());
+                existingAppNos.add(normalized.applicationNumber.toUpperCase());
+                existingMobileDob.add(key);
+                updatedLocal.push(normalized);
+                continue;
+              }
+            }
+            updatedLocal.push(app);
+          }
+
+          if (syncedCount > 0) {
+            writeLocalApps(updatedLocal);
+          }
+        }
+      }
+
+      if (localServices.length > 0) {
+        const unsyncedServices = localServices.filter((s) => s.id.startsWith('srv-local-'));
+        if (unsyncedServices.length > 0) {
+          const nextLogs = [...localServices];
+          for (let i = 0; i < nextLogs.length; i++) {
+            const log = nextLogs[i];
+            if (!log.id.startsWith('srv-local-')) continue;
+            const cloudId = `LKST-SRC-SRV-${Date.now()}-${i}`;
+            const normalized = { ...log, id: cloudId };
+            const { error: srvErr } = await supabase
+              .from('applications')
+              .upsert(buildCloudServiceRow(normalized));
+            if (!srvErr) {
+              nextLogs[i] = normalized;
+            }
+          }
+          writeLocalServices(nextLogs);
+        }
+      }
+    } catch {
+      // Non-blocking best-effort background sync
+    }
+
+    return syncedCount;
+  },
+
+  /**
    * 1. Public Registration with Duplicate Prevention
-   * Tries Express API -> Supabase SECURITY DEFINER RPC -> Local fallback (if SQL migration not yet run)
+   * Tries Express API -> Dedicated Supabase RPC -> Live Supabase `applications` Cloud Table -> Local fallback (offline only)
    */
   async registerApplication(input: SeniorRespectRegisterInput): Promise<{
     success: boolean;
@@ -182,8 +438,9 @@ export const SeniorRespectService = {
   }> {
     const cleanMobile = input.mobile.replace(/\D/g, '').slice(-10);
     const cleanEmergency = input.emergencyContact.replace(/\D/g, '').slice(-10);
+    const cleanAlt = input.alternateMobile?.replace(/\D/g, '').slice(-10) || undefined;
 
-    // Path A: Express Server API (when SUPABASE_SERVICE_ROLE_KEY is configured)
+    // Path A: Express Server API (when SUPABASE_SERVICE_ROLE_KEY & dedicated table are configured)
     try {
       const res = await fetch('/api/senior-respect/register', {
         method: 'POST',
@@ -213,10 +470,10 @@ export const SeniorRespectService = {
         }
       }
     } catch {
-      // Proceed to Supabase RPC path
+      // Proceed to Supabase paths
     }
 
-    // Path B: Direct Supabase SECURITY DEFINER RPC (works on static/Vercel hosts too!)
+    // Path B1: Dedicated Supabase SECURITY DEFINER RPC (if SQL migration was run)
     try {
       const { data: rpcData, error: rpcErr } = await supabase.rpc('register_senior_respect_application', {
         p_full_name: input.fullName.trim(),
@@ -225,7 +482,7 @@ export const SeniorRespectService = {
         p_age: Math.round(Number(input.age) || 60),
         p_gender: input.gender,
         p_mobile: cleanMobile,
-        p_alternate_mobile: input.alternateMobile?.replace(/\D/g, '').slice(-10) || null,
+        p_alternate_mobile: cleanAlt || null,
         p_address: input.address.trim(),
         p_panchayat_ward: input.panchayatWard.trim(),
         p_district: input.district.trim(),
@@ -260,10 +517,97 @@ export const SeniorRespectService = {
         }
       }
     } catch {
-      // Fallback below if SQL migration hasn't been executed yet in Supabase
+      // Proceed to Path B2 (Live Supabase `applications` table)
     }
 
-    // Path C: Local storage resilience (prevents duplicate locally too, marks migrationPending)
+    // Path B2: Direct Live Supabase Cloud Table (`public.applications` with service_category = 'senior_respect_card')
+    try {
+      const { data: existingCloud, error: fetchErr } = await supabase
+        .from('applications')
+        .select('id, full_name, dob, mobile, status, raw_data')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .limit(500);
+
+      if (!fetchErr && Array.isArray(existingCloud)) {
+        const mappedExisting = existingCloud.map(mapCloudApplicationRow);
+        const dup = mappedExisting.find(
+          (a) =>
+            a.status !== 'Rejected' &&
+            a.mobile.replace(/\D/g, '').slice(-10) === cleanMobile &&
+            (a.dob === input.dob.trim() ||
+              a.fullName.trim().toLowerCase() === input.fullName.trim().toLowerCase())
+        );
+
+        if (dup) {
+          return {
+            success: false,
+            duplicate: true,
+            existingApplicationNumber: dup.applicationNumber,
+            error: `Duplicate registration blocked. Existing Application: ${dup.applicationNumber}`,
+          };
+        }
+
+        let appNumber = computeNextAppNumber(mappedExisting);
+        const nowIso = new Date().toISOString();
+        const buildRecord = (num: string): SeniorRespectApplication => ({
+          id: num,
+          applicationNumber: num,
+          verificationToken: createVerificationToken(),
+          fullName: input.fullName.trim(),
+          guardianName: input.guardianName.trim(),
+          dob: input.dob.trim(),
+          age: Math.round(Number(input.age) || 60),
+          gender: input.gender,
+          mobile: cleanMobile,
+          alternateMobile: cleanAlt,
+          address: input.address.trim(),
+          panchayatWard: input.panchayatWard.trim(),
+          district: input.district.trim(),
+          state: input.state.trim() || 'Bihar',
+          familyContactName: input.familyContactName.trim(),
+          emergencyContact: cleanEmergency,
+          photoUrl: input.photoUrl,
+          idProofUrl: input.idProofUrl,
+          idProofName: input.idProofName,
+          specialAssistance: input.specialAssistance?.trim() || undefined,
+          status: 'Pending',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+
+        let record = buildRecord(appNumber);
+        let { error: insertErr } = await supabase
+          .from('applications')
+          .insert(buildCloudApplicationRow(record));
+
+        // Handle rare concurrent serial collision by retrying with unique random 4-digit suffix
+        if (insertErr && insertErr.code === '23505') {
+          const yr = new Date().getFullYear();
+          const rand4 = String(Math.floor(1000 + Math.random() * 9000));
+          appNumber = `LKST-SRC-APP-${yr}-${rand4}`;
+          record = buildRecord(appNumber);
+          const retry = await supabase
+            .from('applications')
+            .insert(buildCloudApplicationRow(record));
+          insertErr = retry.error;
+        }
+
+        if (!insertErr) {
+          const localApps = readLocalApps().filter((a) => a.id !== record.id);
+          writeLocalApps([record, ...localApps]);
+          return {
+            success: true,
+            id: record.id,
+            applicationNumber: record.applicationNumber,
+            savedToCloud: true,
+          };
+        }
+      }
+    } catch {
+      // Fallback to local offline cache only if network/Supabase is unreachable
+    }
+
+    // Path C: Offline local storage resilience (auto-syncs to Supabase once online)
     const localApps = readLocalApps();
     const dup = localApps.find(
       (a) =>
@@ -280,20 +624,19 @@ export const SeniorRespectService = {
       };
     }
 
-    const yr = new Date().getFullYear();
-    const serial = String(1001 + localApps.length).padStart(4, '0');
-    const appNumber = `LKST-SRC-APP-${yr}-${serial}`;
+    const appNumber = computeNextAppNumber(localApps);
     const nowIso = new Date().toISOString();
     const newRecord: SeniorRespectApplication = {
       id: `src-local-${Date.now()}`,
       applicationNumber: appNumber,
+      verificationToken: createVerificationToken(),
       fullName: input.fullName.trim(),
       guardianName: input.guardianName.trim(),
       dob: input.dob.trim(),
       age: Math.round(Number(input.age) || 60),
       gender: input.gender,
       mobile: cleanMobile,
-      alternateMobile: input.alternateMobile?.replace(/\D/g, '').slice(-10) || undefined,
+      alternateMobile: cleanAlt,
       address: input.address.trim(),
       panchayatWard: input.panchayatWard.trim(),
       district: input.district.trim(),
@@ -348,7 +691,7 @@ export const SeniorRespectService = {
       // Next path
     }
 
-    // Path B: Supabase Zero-PII RPC
+    // Path B1: Dedicated Supabase Zero-PII RPC
     try {
       const { data, error } = await supabase.rpc('verify_senior_respect_card', { p_code: clean });
       if (!error && Array.isArray(data)) {
@@ -364,6 +707,41 @@ export const SeniorRespectService = {
             issueDate: row.issue_date || undefined,
             trustName: row.trust_name || 'Luv Kush Seva Trust, Rajgir, Bihar',
             founderName: row.founder_name || 'Satyendra Kumar',
+          };
+        }
+        return { found: false, valid: false };
+      }
+    } catch {
+      // Next path
+    }
+
+    // Path B2: Live Supabase `applications` table (returns non-PII verification fields only)
+    try {
+      const { data, error } = await supabase
+        .from('applications')
+        .select('id, full_name, status, raw_data')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .limit(500);
+      if (!error && Array.isArray(data)) {
+        const match = data
+          .map(mapCloudApplicationRow)
+          .find(
+            (a) =>
+              (a.cardNumber && a.cardNumber.toUpperCase() === clean) ||
+              a.applicationNumber.toUpperCase() === clean ||
+              (a.verificationToken && a.verificationToken.toUpperCase() === clean)
+          );
+        if (match) {
+          return {
+            found: true,
+            valid: match.status === 'Approved' && Boolean(match.cardNumber),
+            status: match.status,
+            applicationNumber: match.applicationNumber,
+            cardNumber: match.cardNumber,
+            fullName: match.fullName,
+            issueDate: match.issueDate,
+            trustName: 'Luv Kush Seva Trust, Rajgir, Bihar',
+            founderName: 'Satyendra Kumar',
           };
         }
         return { found: false, valid: false };
@@ -425,7 +803,7 @@ export const SeniorRespectService = {
       // Next path
     }
 
-    // Path B: Supabase RPC
+    // Path B1: Dedicated Supabase RPC
     try {
       const { data, error } = await supabase.rpc('lookup_senior_respect_card', {
         p_query: cleanQ,
@@ -450,11 +828,51 @@ export const SeniorRespectService = {
         };
       }
     } catch {
-      // Local fallback
+      // Next path
     }
 
     const upper = cleanQ.toUpperCase();
     const digits = cleanQ.replace(/\D/g, '').slice(-10);
+
+    // Path B2: Live Supabase `applications` table (DOB-verified card-face fields only)
+    try {
+      const { data, error } = await supabase
+        .from('applications')
+        .select('id, full_name, dob, mobile, status, submitted_at, photo_url, raw_data')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .eq('dob', cleanDob)
+        .limit(100);
+      if (!error && Array.isArray(data)) {
+        const match = data
+          .map(mapCloudApplicationRow)
+          .find(
+            (a) =>
+              a.applicationNumber.toUpperCase() === upper ||
+              (a.cardNumber && a.cardNumber.toUpperCase() === upper) ||
+              (digits.length === 10 && a.mobile.replace(/\D/g, '').slice(-10) === digits)
+          );
+        if (match) {
+          return {
+            found: true,
+            record: {
+              id: match.id,
+              applicationNumber: match.applicationNumber,
+              cardNumber: match.cardNumber,
+              fullName: match.fullName,
+              status: match.status,
+              issueDate: match.issueDate,
+              photoUrl: match.photoUrl,
+              rejectionReason: match.rejectionReason,
+              createdAt: match.createdAt,
+            },
+          };
+        }
+        return { found: false };
+      }
+    } catch {
+      // Fallback local
+    }
+
     const localMatch = readLocalApps().find(
       (a) =>
         a.dob === cleanDob &&
@@ -480,7 +898,7 @@ export const SeniorRespectService = {
   },
 
   /**
-   * 4. Admin: Fetch All Applications
+   * 4. Admin: Fetch All Applications (with automatic background sync of any local unsynced forms)
    */
   async adminFetchApplications(): Promise<{
     applications: SeniorRespectApplication[];
@@ -497,16 +915,14 @@ export const SeniorRespectService = {
         const data = await parseJsonSafe(res);
         if (res.ok && data?.success && Array.isArray(data.applications)) {
           writeLocalApps(data.applications);
-          return { applications: data.applications, source: 'api' };
-        }
-        if (data?.code === '42P01' || data?.code === 'PGRST205') {
-          return { applications: readLocalApps(), source: 'local', migrationRequired: true };
+          return { applications: data.applications, source: 'api', migrationRequired: false };
         }
       } catch {
-        // Fallback to direct Supabase Auth
+        // Fallback to direct Supabase paths
       }
     }
 
+    // Path B1: Dedicated `senior_respect_applications` table (if SQL migration was executed)
     try {
       const { data, error } = await supabase
         .from('senior_respect_applications')
@@ -516,13 +932,31 @@ export const SeniorRespectService = {
       if (!error && Array.isArray(data)) {
         const mapped = data.map(mapSupabaseAppRow);
         writeLocalApps(mapped);
-        return { applications: mapped, source: 'supabase' };
-      }
-      if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
-        return { applications: readLocalApps(), source: 'local', migrationRequired: true };
+        return { applications: mapped, source: 'supabase', migrationRequired: false };
       }
     } catch {
-      // Fallback
+      // Proceed to Path B2
+    }
+
+    // Path B2: Live Supabase `applications` table (always available across all mobiles & devices!)
+    try {
+      // First push any earlier local-only records from this device into Supabase cloud
+      await this.syncPendingLocalApplications();
+
+      const { data, error } = await supabase
+        .from('applications')
+        .select('*')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .order('submitted_at', { ascending: false })
+        .limit(500);
+
+      if (!error && Array.isArray(data)) {
+        const mapped = data.map(mapCloudApplicationRow);
+        writeLocalApps(mapped);
+        return { applications: mapped, source: 'supabase', migrationRequired: false };
+      }
+    } catch {
+      // Fallback to local
     }
 
     return { applications: readLocalApps(), source: 'local', migrationRequired: true };
@@ -564,15 +998,15 @@ export const SeniorRespectService = {
     const nowIso = new Date().toISOString();
     const todayDate = nowIso.split('T')[0];
 
-    // Direct Supabase Auth path
+    // Path B1: Dedicated Supabase table
     try {
-      const { data: existing } = await supabase
+      const { data: existing, error: exErr } = await supabase
         .from('senior_respect_applications')
         .select('*')
         .eq('id', id)
         .maybeSingle();
 
-      if (existing) {
+      if (!exErr && existing) {
         let cardNumber = existing.card_number;
         if (status === 'Approved' && !cardNumber) {
           const { data: rpcNum } = await supabase.rpc('generate_senior_respect_card_number');
@@ -606,20 +1040,65 @@ export const SeniorRespectService = {
         }
       }
     } catch {
+      // Proceed to Path B2
+    }
+
+    // Path B2: Live Supabase `applications` table
+    try {
+      const { data: allCloud, error: fetchErr } = await supabase
+        .from('applications')
+        .select('*')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .limit(500);
+
+      if (!fetchErr && Array.isArray(allCloud)) {
+        const mappedAll = allCloud.map(mapCloudApplicationRow);
+        const target = mappedAll.find((a) => a.id === id);
+        if (target) {
+          const nextCardNo =
+            status === 'Approved'
+              ? target.cardNumber || computeNextCardNumber(mappedAll)
+              : target.cardNumber;
+
+          const updatedApp: SeniorRespectApplication = {
+            ...target,
+            status,
+            cardNumber: nextCardNo,
+            verificationToken: target.verificationToken || createVerificationToken(),
+            issueDate: status === 'Approved' ? target.issueDate || todayDate : target.issueDate,
+            adminRemarks: params?.adminRemarks !== undefined ? params.adminRemarks : target.adminRemarks,
+            rejectionReason:
+              status === 'Rejected'
+                ? params?.rejectionReason || params?.adminRemarks || target.rejectionReason
+                : undefined,
+            approvedBy: status === 'Approved' ? 'Trust Admin' : target.approvedBy,
+            approvedAt: status === 'Approved' ? nowIso : target.approvedAt,
+            updatedAt: nowIso,
+          };
+
+          const { error: updErr } = await supabase
+            .from('applications')
+            .update(buildCloudApplicationRow(updatedApp))
+            .eq('id', id);
+
+          if (!updErr) {
+            const nextCache = mappedAll.map((a) => (a.id === id ? updatedApp : a));
+            writeLocalApps(nextCache);
+            return { success: true, application: updatedApp };
+          }
+        }
+      }
+    } catch {
       // Fallback local
     }
 
     // Local fallback
     const apps = readLocalApps();
-    const yr = new Date().getFullYear();
-    const issuedCount = apps.filter((a) => Boolean(a.cardNumber)).length;
     let updatedApp: SeniorRespectApplication | undefined;
     const nextApps = apps.map((a) => {
       if (a.id !== id) return a;
       const nextCardNo =
-        status === 'Approved'
-          ? a.cardNumber || `LKST-SRC-${yr}-${String(issuedCount + 1).padStart(4, '0')}`
-          : a.cardNumber;
+        status === 'Approved' ? a.cardNumber || computeNextCardNumber(apps) : a.cardNumber;
       updatedApp = {
         ...a,
         status,
@@ -668,6 +1147,8 @@ export const SeniorRespectService = {
     }
 
     const nowIso = new Date().toISOString();
+
+    // Path B1: Dedicated Supabase table
     try {
       const dbUpdates: Record<string, any> = { updated_at: nowIso };
       if (updates.fullName !== undefined) dbUpdates.full_name = updates.fullName;
@@ -697,6 +1178,43 @@ export const SeniorRespectService = {
         .single();
       if (!error && data) {
         return { success: true, application: mapSupabaseAppRow(data) };
+      }
+    } catch {
+      // Proceed to Path B2
+    }
+
+    // Path B2: Live Supabase `applications` table
+    try {
+      const { data: existingRow, error: fetchErr } = await supabase
+        .from('applications')
+        .select('*')
+        .eq('id', id)
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .maybeSingle();
+
+      if (!fetchErr && existingRow) {
+        const current = mapCloudApplicationRow(existingRow);
+        const merged: SeniorRespectApplication = {
+          ...current,
+          ...updates,
+          mobile:
+            updates.mobile !== undefined
+              ? updates.mobile.replace(/\D/g, '').slice(-10)
+              : current.mobile,
+          emergencyContact:
+            updates.emergencyContact !== undefined
+              ? updates.emergencyContact.replace(/\D/g, '').slice(-10)
+              : current.emergencyContact,
+          updatedAt: nowIso,
+        };
+        const { error: updErr } = await supabase
+          .from('applications')
+          .update(buildCloudApplicationRow(merged))
+          .eq('id', id);
+        if (!updErr) {
+          writeLocalApps(readLocalApps().map((a) => (a.id === id ? merged : a)));
+          return { success: true, application: merged };
+        }
       }
     } catch {
       // Fallback local
@@ -740,6 +1258,20 @@ export const SeniorRespectService = {
         return true;
       }
     } catch {
+      // Next path
+    }
+
+    try {
+      const { error } = await supabase
+        .from('applications')
+        .delete()
+        .eq('id', id)
+        .eq('service_category', CLOUD_APP_CATEGORY);
+      if (!error) {
+        writeLocalApps(readLocalApps().filter((a) => a.id !== id));
+        return true;
+      }
+    } catch {
       // Fallback local
     }
 
@@ -775,6 +1307,22 @@ export const SeniorRespectService = {
         .limit(500);
       if (!error && Array.isArray(data)) {
         const mapped = data.map(mapSupabaseServiceRow);
+        writeLocalServices(mapped);
+        return mapped;
+      }
+    } catch {
+      // Next path
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('applications')
+        .select('*')
+        .eq('service_category', CLOUD_SERVICE_CATEGORY)
+        .order('submitted_at', { ascending: false })
+        .limit(500);
+      if (!error && Array.isArray(data)) {
+        const mapped = data.map(mapCloudServiceRow);
         writeLocalServices(mapped);
         return mapped;
       }
@@ -839,11 +1387,12 @@ export const SeniorRespectService = {
         return { success: true, service: mapSupabaseServiceRow(data) };
       }
     } catch {
-      // Fallback local
+      // Next path
     }
 
-    const created: SeniorRespectServiceLog = {
-      id: `srv-local-${Date.now()}`,
+    const nowIso = new Date().toISOString();
+    const createdCloud: SeniorRespectServiceLog = {
+      id: `LKST-SRC-SRV-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       applicationId: input.applicationId,
       cardNumber: input.cardNumber,
       beneficiaryName: input.beneficiaryName,
@@ -853,10 +1402,27 @@ export const SeniorRespectService = {
       location: input.location,
       providedBy: input.providedBy || 'Luv Kush Seva Trust',
       remarks: input.remarks,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
     };
-    writeLocalServices([created, ...readLocalServices()]);
-    return { success: true, service: created };
+
+    try {
+      const { error } = await supabase
+        .from('applications')
+        .insert(buildCloudServiceRow(createdCloud));
+      if (!error) {
+        writeLocalServices([createdCloud, ...readLocalServices()]);
+        return { success: true, service: createdCloud };
+      }
+    } catch {
+      // Fallback local
+    }
+
+    const localCreated: SeniorRespectServiceLog = {
+      ...createdCloud,
+      id: `srv-local-${Date.now()}`,
+    };
+    writeLocalServices([localCreated, ...readLocalServices()]);
+    return { success: true, service: localCreated };
   },
 
   /**
@@ -882,6 +1448,20 @@ export const SeniorRespectService = {
 
     try {
       const { error } = await supabase.from('senior_respect_services').delete().eq('id', id);
+      if (!error) {
+        writeLocalServices(readLocalServices().filter((s) => s.id !== id));
+        return true;
+      }
+    } catch {
+      // Next path
+    }
+
+    try {
+      const { error } = await supabase
+        .from('applications')
+        .delete()
+        .eq('id', id)
+        .eq('service_category', CLOUD_SERVICE_CATEGORY);
       if (!error) {
         writeLocalServices(readLocalServices().filter((s) => s.id !== id));
         return true;

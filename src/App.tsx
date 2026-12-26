@@ -33,6 +33,7 @@ import { SeniorRespectCardPage } from './pages/SeniorRespectCardPage';
 import { OrphanagePdfContent } from './components/OrphanagePdfContent';
 import { OldAgePdfContent } from './components/OldAgePdfContent';
 import { BG_THEMES } from './data/bgThemeConfig';
+import { SeniorRespectService } from './lib/seniorRespectService';
 
 const AppContent: React.FC = () => {
   const {
@@ -50,6 +51,8 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    // Sync any earlier local-only Senior Citizen Respect Card forms to Supabase cloud
+    SeniorRespectService.syncPendingLocalApplications().catch(() => {});
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
   }, []);
 

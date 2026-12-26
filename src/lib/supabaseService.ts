@@ -813,9 +813,16 @@ export const SupabaseService = {
         .from('applications')
         .select(APPLICATION_LIST_COLS)
         .order('submitted_at', { ascending: false })
-        .limit(limit);
+        .limit(limit + 100);
       if (error || !data) return null;
-      return data.map(mapApplicationRow);
+      return data
+        .filter(
+          (row: any) =>
+            row.service_category !== 'senior_respect_card' &&
+            row.service_category !== 'senior_respect_service'
+        )
+        .slice(0, limit)
+        .map(mapApplicationRow);
     });
   },
 
