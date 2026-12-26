@@ -270,9 +270,9 @@ export const SeniorRespectDigitalCard: React.FC<SeniorRespectDigitalCardProps> =
               </div>
             </div>
 
-            {/* Footer: Founder, Official Seal & Signature */}
-            <div className="bg-amber-50/90 border-t border-amber-300/80 px-4 sm:px-6 py-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-              <div className="sm:col-span-5">
+            {/* Footer: Founder & Chairperson */}
+            <div className="bg-amber-50/90 border-t border-amber-300/80 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
                 <div className="text-[10px] font-semibold text-stone-500">
                   संस्थापक एवं अध्यक्ष / Founder & Chairperson
                 </div>
@@ -280,23 +280,6 @@ export const SeniorRespectDigitalCard: React.FC<SeniorRespectDigitalCardProps> =
                   Satyendra Kumar (सत्येन्द्र कुमार)
                 </div>
                 <div className="text-[10px] text-stone-600">Luv Kush Seva Trust, Rajgir, Bihar</div>
-              </div>
-
-              <div className="sm:col-span-3">
-                <div className="h-14 rounded-lg bg-white border border-dashed border-amber-500 flex flex-col items-center justify-end pb-1.5 px-2">
-                  <span className="text-[9px] font-bold text-amber-800 text-center">
-                    आधिकारिक मुहर / Official Seal
-                  </span>
-                </div>
-              </div>
-
-              <div className="sm:col-span-4">
-                <div className="h-14 rounded-lg bg-white border border-amber-200 flex flex-col items-center justify-end pb-1.5 px-3">
-                  <div className="w-full border-b border-stone-300 mb-1" />
-                  <span className="text-[9px] font-bold text-stone-600 text-center">
-                    हस्ताक्षर / Authorized Signature
-                  </span>
-                </div>
               </div>
             </div>
           </div>

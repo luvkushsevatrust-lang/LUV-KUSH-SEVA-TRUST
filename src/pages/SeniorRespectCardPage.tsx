@@ -63,7 +63,13 @@ export const SeniorRespectCardPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<PortalTab>(initialTab);
 
-  // Sync tab changes when navigated from Home/Services buttons or ?verify_src=...
+  const [pendingLocalSyncCount, setPendingLocalSyncCount] = useState<number>(() =>
+    SeniorRespectService.getPendingLocalCount()
+  );
+  const [syncingLocalNow, setSyncingLocalNow] = useState(false);
+  const [syncSuccessBanner, setSyncSuccessBanner] = useState<string | null>(null);
+
+  // Sync tab changes when navigated from Home/Services buttons, Application Status modal, or ?verify_src=...
   useEffect(() => {
     if (
       pageParams?.tab === 'know-more' ||
@@ -77,7 +83,63 @@ export const SeniorRespectCardPage: React.FC = () => {
       setVerifyCodeInput(pageParams.verifyCode.trim());
       runVerification(pageParams.verifyCode.trim());
     }
-  }, [pageParams?.tab, pageParams?.verifyCode]);
+    if (typeof pageParams?.lookupQuery === 'string' && pageParams.lookupQuery.trim()) {
+      const q = pageParams.lookupQuery.trim();
+      const d = typeof pageParams?.lookupDob === 'string' ? pageParams.lookupDob.trim() : '';
+      setLookupQuery(q);
+      if (d) {
+        setLookupDob(d);
+        setLookupBusy(true);
+        setLookupSearched(false);
+        setLookupRecord(null);
+        SeniorRespectService.lookupOwnCard(q, d)
+          .then((res) => {
+            setLookupSearched(true);
+            if (res.found && res.record) {
+              setLookupRecord(res.record);
+            }
+          })
+          .finally(() => setLookupBusy(false));
+      }
+    }
+  }, [pageParams?.tab, pageParams?.verifyCode, pageParams?.lookupQuery, pageParams?.lookupDob]);
+
+  // Auto-sync any previously saved local-only forms from this mobile up to Supabase cloud
+  useEffect(() => {
+    let active = true;
+    SeniorRespectService.syncPendingLocalApplicationsDetailed().then((res) => {
+      if (!active) return;
+      setPendingLocalSyncCount(res.pendingLocalCount);
+      if (res.syncedCount > 0) {
+        setSyncSuccessBanner(
+          language === 'en'
+            ? `${res.syncedCount} previously saved form(s) from this mobile have now synced to Trust Cloud & Admin Dashboard.`
+            : `इस मोबाइल में पहले से भरा हुआ ${res.syncedCount} फॉर्म अब ट्रस्ट क्लाउड व एडमिन डैशबोर्ड में सफलतापूर्वक सिंक हो गया है।`
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleManualLocalSync = async () => {
+    setSyncingLocalNow(true);
+    try {
+      const res = await SeniorRespectService.syncPendingLocalApplicationsDetailed();
+      setPendingLocalSyncCount(res.pendingLocalCount);
+      if (res.syncedCount > 0) {
+        setSyncSuccessBanner(
+          language === 'en'
+            ? `${res.syncedCount} form(s) synced to Admin Dashboard successfully!`
+            : `${res.syncedCount} फॉर्म एडमिन डैशबोर्ड में सफलतापूर्वक सिंक हो गए!`
+        );
+        setSubmittedResult((prev) => (prev ? { ...prev, savedToCloud: true } : prev));
+      }
+    } finally {
+      setSyncingLocalNow(false);
+    }
+  };
 
   // Registration Form State (All 15 Required Fields)
   const [fullName, setFullName] = useState('');
@@ -485,6 +547,44 @@ export const SeniorRespectCardPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Auto/Manual Cloud Sync Notice for earlier offline/local forms on this device */}
+      {(pendingLocalSyncCount > 0 || syncSuccessBanner) && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-5">
+          {syncSuccessBanner && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>{syncSuccessBanner}</span>
+            </div>
+          )}
+          {pendingLocalSyncCount > 0 && (
+            <div className="mt-2 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span className="font-semibold">
+                  {language === 'en'
+                    ? `${pendingLocalSyncCount} offline form(s) on this mobile are waiting to sync to Admin Dashboard.`
+                    : `इस मोबाइल में ${pendingLocalSyncCount} फॉर्म अभी क्लाउड सिंक के लिए लंबित है — एडमिन डैशबोर्ड में भेजने के लिए बटन दबाएं।`}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={syncingLocalNow}
+                onClick={handleManualLocalSync}
+                className="shrink-0 px-4 py-2 bg-orange-700 hover:bg-orange-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                {syncingLocalNow
+                  ? language === 'en'
+                    ? 'Syncing...'
+                    : 'सिंक हो रहा है...'
+                  : language === 'en'
+                  ? 'Sync to Admin Now'
+                  : 'अभी एडमिन में सिंक करें'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Main Content Container */}
       <div key={activeTab} className="max-w-6xl mx-auto px-4 sm:px-6 mt-8 lkst-tab-open">
         {/* ============================================================ */}
@@ -652,6 +752,39 @@ export const SeniorRespectCardPage: React.FC = () => {
                     {language === 'en'
                       ? 'Status: Pending Admin Approval — Once approved by Luv Kush Seva Trust Admin, your Automatic Card Number and printable Digital Respect Card with QR Code will be unlocked.'
                       : 'स्थिति: एडमिन स्वीकृति प्रतीक्षारत — लव कुश सेवा ट्रस्ट के एडमिन द्वारा स्वीकृति मिलने के बाद आपका ऑटोमैटिक कार्ड नंबर एवं QR कोड वाला डिजिटल बुजुर्ग सम्मान कार्ड डाउनलोड के लिए उपलब्ध हो जाएगा।'}
+                  </div>
+                  <div className="pt-2">
+                    {submittedResult.savedToCloud ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {language === 'en'
+                          ? 'Saved to Trust Cloud — Visible on Admin Dashboard'
+                          : 'क्लाउड में सुरक्षित — एडमिन डैशबोर्ड पर तुरंत उपलब्ध'}
+                      </span>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200 text-amber-950 text-[11px] font-bold">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          {language === 'en'
+                            ? 'Saved offline on this device — Tap below to sync to Admin Dashboard'
+                            : 'नेटवर्क समस्या के कारण फोन में सेव हुआ — एडमिन में भेजने के लिए नीचे क्लिक करें'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={syncingLocalNow}
+                          onClick={handleManualLocalSync}
+                          className="px-4 py-1.5 bg-orange-700 hover:bg-orange-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          {syncingLocalNow
+                            ? language === 'en'
+                              ? 'Syncing...'
+                              : 'सिंक हो रहा है...'
+                            : language === 'en'
+                            ? 'Retry Cloud Sync'
+                            : 'अभी क्लाउड में भेजें'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 

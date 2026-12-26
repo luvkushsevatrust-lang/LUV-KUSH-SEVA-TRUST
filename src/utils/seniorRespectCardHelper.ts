@@ -381,7 +381,7 @@ export async function renderSeniorRespectCardCanvas(
     ctx.fillText('वैधता जांचने हेतु स्कैन करें', qrBoxX + qrBoxW / 2, qrBoxY + 240);
     ctx.textAlign = 'left';
 
-    // 6. Footer Section: Founder Name (Satyendra Kumar), Signature Box & Official Seal Box
+    // 6. Footer Section: Founder Name (Satyendra Kumar)
     ctx.fillStyle = '#fffbeb';
     ctx.fillRect(0, 540, W, 140);
     ctx.strokeStyle = '#f59e0b';
@@ -401,49 +401,6 @@ export async function renderSeniorRespectCardCanvas(
     ctx.fillStyle = '#57534e';
     ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
     ctx.fillText('Luv Kush Seva Trust, Rajgir, Bihar', 38, 636);
-
-    // Center-Right: Official Seal Space
-    const sealX = 538;
-    const sealY = 554;
-    const sealW = 210;
-    const sealH = 104;
-    ctx.save();
-    drawRoundedRect(ctx, sealX, sealY, sealW, sealH, 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#b45309';
-    ctx.font = '700 13px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
-    ctx.fillText('आधिकारिक मुहर / OFFICIAL SEAL', sealX + sealW / 2, sealY + sealH - 14);
-
-    // Far-Right: Authorized Signature Space
-    const sigX = 774;
-    const sigY = 554;
-    const sigW = 266;
-    const sigH = 104;
-    drawRoundedRect(ctx, sigX, sigY, sigW, sigH, 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.strokeStyle = '#fed7aa';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.strokeStyle = '#a8a29e';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(sigX + 24, sigY + 66);
-    ctx.lineTo(sigX + sigW - 24, sigY + 66);
-    ctx.stroke();
-
-    ctx.fillStyle = '#78716c';
-    ctx.font = '700 13px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
-    ctx.fillText('हस्ताक्षर / AUTHORIZED SIGNATURE', sigX + sigW / 2, sigY + 90);
-    ctx.textAlign = 'left';
   } else {
     // BACK SIDE OF CARD
     const hdrGrad = ctx.createLinearGradient(0, 0, W, 0);

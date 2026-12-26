@@ -71,7 +71,13 @@ const SERVICE_KEYS: SeniorRespectServiceType[] = [
   'respect_social_support',
 ];
 
-export const SeniorRespectAdminPanel: React.FC = () => {
+interface SeniorRespectAdminPanelProps {
+  onCountChange?: (counts: { total: number; pending: number }) => void;
+}
+
+export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = ({
+  onCountChange,
+}) => {
   const { language, settings } = useTrust();
   const isHi = language === 'hi';
 
@@ -142,7 +148,7 @@ export const SeniorRespectAdminPanel: React.FC = () => {
     }, 4000);
   };
 
-  const loadAll = async () => {
+  const loadAll = async (manual = false) => {
     setLoading(true);
     try {
       const [appRes, srvRes] = await Promise.all([
@@ -152,13 +158,26 @@ export const SeniorRespectAdminPanel: React.FC = () => {
       setApplications(appRes.applications);
       setMigrationRequired(Boolean(appRes.migrationRequired));
       setServiceLogs(srvRes);
+      if (manual) {
+        const syncedExtra = appRes.syncedNowCount
+          ? isHi
+            ? ` (${appRes.syncedNowCount} लोकल फॉर्म क्लाउड में सिंक हुए)`
+            : ` (${appRes.syncedNowCount} local form(s) synced to cloud)`
+          : '';
+        showToast(
+          isHi
+            ? `लाइव क्लाउड से ${appRes.applications.length} आवेदन लोड हुए${syncedExtra}`
+            : `Loaded ${appRes.applications.length} application(s) from live cloud${syncedExtra}`,
+          'info'
+        );
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
   }, []);
 
   const stats = useMemo(() => {
@@ -168,6 +187,10 @@ export const SeniorRespectAdminPanel: React.FC = () => {
     const rejected = applications.filter((a) => a.status === 'Rejected').length;
     return { total, pending, approved, rejected, services: serviceLogs.length };
   }, [applications, serviceLogs]);
+
+  useEffect(() => {
+    onCountChange?.({ total: stats.total, pending: stats.pending });
+  }, [stats.total, stats.pending, onCountChange]);
 
   const filteredApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -449,12 +472,12 @@ export const SeniorRespectAdminPanel: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={loadAll}
+              onClick={() => loadAll(true)}
               disabled={loading}
               className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold border border-white/25 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{isHi ? 'रिफ्रेश करें' : 'Refresh'}</span>
+              <span>{isHi ? 'क्लाउड रिफ्रेश करें' : 'Refresh Cloud'}</span>
             </button>
             <button
               type="button"
@@ -743,15 +766,15 @@ export const SeniorRespectAdminPanel: React.FC = () => {
                 </p>
               </div>
             ) : filteredApps.length === 0 ? (
-              <div className="py-16 text-center px-6">
+              <div className="py-14 text-center px-6 max-w-xl mx-auto">
                 <Award className="w-10 h-10 text-amber-300 mx-auto mb-3" />
                 <p className="text-sm font-bold text-stone-800">
-                  {isHi ? 'कोई आवेदन नहीं मिला' : 'No applications found'}
+                  {isHi ? 'क्लाउड में अभी कोई बुजुर्ग सम्मान कार्ड आवेदन नहीं है' : 'No Senior Citizen Respect Card applications in cloud yet'}
                 </p>
-                <p className="text-xs text-stone-500 mt-1">
+                <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
                   {isHi
-                    ? 'फ़िल्टर बदलें या वेबसाइट के बुजुर्ग सम्मान कार्ड फॉर्म से नए आवेदन प्राप्त होने की प्रतीक्षा करें।'
-                    : 'Try clearing your filter or wait for new registrations from the public Senior Citizen Respect Card portal.'}
+                    ? 'अब हर नया ऑनलाइन फॉर्म सीधे क्लाउड में सेव होकर तुरंत सभी मोबाइल व एडमिन डैशबोर्ड पर दिखेगा। यदि कोई पुराना फॉर्म अपडेट से पहले दूसरे मोबाइल में भरा गया था, तो उसी मोबाइल के उसी ब्राउज़र में वेबसाइट (बुजुर्ग सम्मान कार्ड पेज) एक बार खोलें — वह अपने-आप यहाँ आ जाएगा।'
+                    : 'Every new submission saves directly to cloud and appears across all devices immediately. If an older form was submitted before the cloud update on another phone, open the Senior Citizen Respect Card page once on that same phone browser to auto-sync it here.'}
                 </p>
               </div>
             ) : (

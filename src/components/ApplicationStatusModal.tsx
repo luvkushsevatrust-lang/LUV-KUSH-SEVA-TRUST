@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTrust } from '../context/TrustContext';
-import { X, Search, CheckCircle, Clock, AlertCircle, FileText, CreditCard } from 'lucide-react';
+import { X, Search, CheckCircle, Clock, AlertCircle, FileText, CreditCard, Loader2 } from 'lucide-react';
 import { ServiceApplication } from '../types';
 
 interface ApplicationStatusModalProps {
@@ -12,13 +12,25 @@ export const ApplicationStatusModal: React.FC<ApplicationStatusModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { searchApplication, setActiveReceipt, idCards, setActiveIdCard, language, t } = useTrust();
+  const {
+    searchApplication,
+    searchIdCard,
+    generateIdCardForRecord,
+    setActiveReceipt,
+    idCards,
+    setActiveIdCard,
+    setCurrentPage,
+    language,
+    t,
+  } = useTrust();
   const [appId, setAppId] = useState('');
   const [mobile, setMobile] = useState('');
   const [searched, setSearched] = useState(false);
   const [result, setResult] = useState<ServiceApplication | undefined>(undefined);
 
   const [isSearching, setIsSearching] = useState(false);
+  const [isOpeningCard, setIsOpeningCard] = useState(false);
+  const [cardNotice, setCardNotice] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -26,12 +38,80 @@ export const ApplicationStatusModal: React.FC<ApplicationStatusModalProps> = ({
     e.preventDefault();
     if (!appId.trim() || isSearching) return;
     setIsSearching(true);
+    setCardNotice(null);
     try {
       const found = await searchApplication(appId, mobile);
       setResult(found);
       setSearched(true);
     } finally {
       setIsSearching(false);
+    }
+  };
+
+  const handleOpenIdCard = async () => {
+    if (!result || isOpeningCard) return;
+    setCardNotice(null);
+
+    const upperId = (result.id || '').trim().toUpperCase();
+    const categoryStr = String(result.serviceCategory || '');
+
+    // 1. Senior Citizen Respect Card (बुजुर्ग सम्मान कार्ड)
+    if (categoryStr === 'senior_respect_card' || upperId.startsWith('LKST-SRC-')) {
+      setCurrentPage('senior-respect-card', {
+        tab: 'download',
+        lookupQuery: result.id,
+        lookupDob: result.dob || '',
+      });
+      onClose();
+      return;
+    }
+
+    // 2. Kanya Vivah Sahayata uses an office Gift Card rather than an ID Card
+    if (categoryStr === 'kanya_vivah' || upperId.startsWith('LKST-KV-')) {
+      setCardNotice(
+        language === 'en'
+          ? 'Kanya Vivah Sahayata does not issue a Smart ID Card. Please view/print your official receipt or collect your Gift Card from the Trust office.'
+          : 'कन्या विवाह सहायता योजना के लिए ID कार्ड जारी नहीं किया जाता है। कृपया रसीद देखें या ट्रस्ट कार्यालय से आधिकारिक उपहार पत्र (Gift Card) प्राप्त करें।'
+      );
+      return;
+    }
+
+    // 3. Regular Approved Service Application — match local cache, live Supabase lookup, or issue Active card
+    setIsOpeningCard(true);
+    try {
+      const cleanMob = (result.mobile || '').replace(/\D/g, '').slice(-10);
+      let card = idCards.find(
+        (c) =>
+          (c.sourceId || '').toUpperCase() === upperId ||
+          (c.registrationNumber || '').toUpperCase() === upperId ||
+          (cleanMob.length === 10 &&
+            (c.mobile || '').replace(/\D/g, '').slice(-10) === cleanMob &&
+            (c.fullName || '').trim().toLowerCase() === (result.fullName || '').trim().toLowerCase())
+      );
+
+      if (!card) {
+        const res = await searchIdCard(result.id, result.dob);
+        if (res?.card) {
+          card = res.card;
+        }
+      }
+
+      if (!card) {
+        card = generateIdCardForRecord('application', result, 'Active');
+      }
+
+      if (card) {
+        setActiveIdCard(card);
+        onClose();
+      } else {
+        setCardNotice(
+          language === 'en'
+            ? 'ID Card could not be loaded right now. Please try from the ID Card Portal.'
+            : 'अभी ID कार्ड लोड नहीं हो सका। कृपया ID कार्ड पोर्टल से पुनः प्रयास करें।'
+        );
+      }
+    } finally {
+      setIsOpeningCard(false);
     }
   };
 
@@ -179,25 +259,30 @@ export const ApplicationStatusModal: React.FC<ApplicationStatusModalProps> = ({
                     </div>
                   )}
 
+                  {cardNotice && (
+                    <div className="bg-amber-50 p-2.5 rounded-lg border border-amber-300 text-xs text-amber-900 font-medium">
+                      {cardNotice}
+                    </div>
+                  )}
+
                   <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                     {result.status === 'Approved' && (
                       <button
-                        onClick={() => {
-                          const card = idCards.find(
-                            (c) => c.sourceId === result.id || c.registrationNumber === result.id
-                          );
-                          if (card) {
-                            setActiveIdCard(card);
-                            onClose();
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg shadow-sm cursor-pointer"
+                        type="button"
+                        disabled={isOpeningCard}
+                        onClick={handleOpenIdCard}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 px-3 py-1.5 rounded-lg shadow-sm cursor-pointer"
                       >
-                        <CreditCard className="w-3.5 h-3.5" />
+                        {isOpeningCard ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CreditCard className="w-3.5 h-3.5" />
+                        )}
                         <span>{t.appStatus.viewIdCard}</span>
                       </button>
                     )}
                     <button
+                      type="button"
                       onClick={() => {
                         setActiveReceipt({ type: 'application', data: result });
                         onClose();

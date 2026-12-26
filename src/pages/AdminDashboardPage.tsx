@@ -49,6 +49,7 @@ import { CareerAdminPanel } from '../components/CareerAdminPanel';
 import { MembershipAdminPanel } from '../components/MembershipAdminPanel';
 import { KanyaVivahAdminPanel } from '../components/KanyaVivahAdminPanel';
 import { SeniorRespectAdminPanel } from '../components/SeniorRespectAdminPanel';
+import { SeniorRespectService } from '../lib/seniorRespectService';
 import {
   ApplicationStatus,
   ServiceCategory,
@@ -138,6 +139,27 @@ export const AdminDashboardPage: React.FC = () => {
     'overview' | 'applications' | 'kanya_vivah' | 'senior_respect' | 'students' | 'id_cards' | 'donations' | 'memberships' | 'volunteers' | 'announcements' | 'settings' | 'service_images' | 'supabase' | 'careers'
   >('overview');
   const [pendingKanyaVivahEditId, setPendingKanyaVivahEditId] = useState<string | null>(null);
+  const [seniorRespectCounts, setSeniorRespectCounts] = useState<{ total: number; pending: number }>({
+    total: 0,
+    pending: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    SeniorRespectService.adminFetchApplications()
+      .then((res) => {
+        if (!active) return;
+        const list = res.applications || [];
+        setSeniorRespectCounts({
+          total: list.length,
+          pending: list.filter((a) => a.status === 'Pending').length,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Founder & Chairperson (Satyendra Kumar) Official ID Card state
   const [chairpersonIdOverrides, setChairpersonIdOverrides] = useState<ChairpersonIdCardOverrides>(() => {
@@ -1298,6 +1320,8 @@ export const AdminDashboardPage: React.FC = () => {
           {
             id: 'senior_respect',
             label: language === 'en' ? 'Senior Respect Card' : 'बुजुर्ग सम्मान कार्ड',
+            count: seniorRespectCounts.total,
+            pending: seniorRespectCounts.pending,
             icon: Award,
             highlight: true,
           },
@@ -5060,7 +5084,7 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 13: SENIOR CITIZEN RESPECT CARD (बुजुर्ग सम्मान कार्ड) */}
       {activeTab === 'senior_respect' && (
-        <SeniorRespectAdminPanel />
+        <SeniorRespectAdminPanel onCountChange={setSeniorRespectCounts} />
       )}
       </div>
 
