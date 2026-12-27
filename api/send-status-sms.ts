@@ -103,7 +103,7 @@ async function verifyAdminBearerToken(
   const supabaseUrl = (
     process.env.SUPABASE_URL ||
     process.env.VITE_SUPABASE_URL ||
-    ''
+    'https://yjbowhkgwatrwmuyvkja.supabase.co'
   ).trim();
   const supabaseApiKey = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -198,7 +198,6 @@ async function dispatchViaFast2Sms(params: {
   const body: Record<string, string> = {
     route,
     numbers: params.mobile10,
-    language: 'unicode',
   };
 
   if (route === 'dlt') {
@@ -225,6 +224,7 @@ async function dispatchViaFast2Sms(params: {
     headers: {
       authorization: apiKey,
       'Content-Type': 'application/json',
+      accept: 'application/json',
     },
     body: JSON.stringify(body),
   });
@@ -232,9 +232,10 @@ async function dispatchViaFast2Sms(params: {
   if (res.ok && data?.return === true) {
     return { ok: true };
   }
+  const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
   return {
     ok: false,
-    error: String(data?.message?.[0] || data?.message || `Fast2SMS HTTP ${res.status}`),
+    error: String(msg || `Fast2SMS HTTP ${res.status}`),
   };
 }
 

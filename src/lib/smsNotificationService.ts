@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 export type StatusSmsDecision = 'Approved' | 'Rejected';
 export type StatusSmsKind =
   | 'id_card'
@@ -104,7 +106,21 @@ function buildDeviceLinks(mobile10: string, messageText: string) {
   };
 }
 
-function getStoredAdminToken(): string | null {
+async function getFreshAdminToken(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const fresh = data?.session?.access_token;
+    if (fresh) {
+      try {
+        localStorage.setItem('lkst_admin_token', fresh);
+      } catch {
+        // ignore storage quota errors
+      }
+      return fresh;
+    }
+  } catch {
+    // fall through to stored token
+  }
   try {
     return localStorage.getItem('lkst_admin_token');
   } catch {
@@ -134,7 +150,7 @@ export async function dispatchStatusSmsNotification(
     };
   }
 
-  const token = getStoredAdminToken();
+  const token = await getFreshAdminToken();
   if (token) {
     try {
       const res = await fetch('/api/send-status-sms', {
@@ -187,6 +203,20 @@ export async function dispatchStatusSmsNotification(
           messageText: finalText,
           ...finalLinks,
           error: data.code === 'SMS_GATEWAY_NOT_CONFIGURED' ? undefined : data.error,
+        };
+      }
+      if (res.status === 404) {
+        return {
+          delivered: false,
+          gatewayConfigured: false,
+          mobile10,
+          applicantName: req.applicantName,
+          status: req.status,
+          kind: req.kind,
+          downloadUrl: fallback.downloadUrl,
+          messageText: fallback.messageText,
+          ...links,
+          error: 'SMS API अभी लाइव सर्वर पर Deploy नहीं हुई है। नया कोड GitHub/Vercel पर पुश करके Deploy करें।',
         };
       }
     } catch {

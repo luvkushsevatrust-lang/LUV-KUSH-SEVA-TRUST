@@ -965,6 +965,81 @@ export const SeniorRespectService = {
   },
 
   /**
+   * 3b. Direct 1-Tap Approval SMS Download Lookup (Approved cards only; public card-face fields only)
+   */
+  async lookupApprovedCardByCode(
+    code: string
+  ): Promise<{
+    found: boolean;
+    record?: Pick<
+      SeniorRespectApplication,
+      'id' | 'applicationNumber' | 'cardNumber' | 'fullName' | 'status' | 'issueDate' | 'photoUrl' | 'createdAt'
+    >;
+  }> {
+    const clean = code.replace(/[^A-Za-z0-9\-]/g, '').trim().toUpperCase();
+    if (clean.length < 6) return { found: false };
+
+    // Cloud lookup via live Supabase `applications` table (Approved cards only, card-face fields only)
+    try {
+      const { data, error } = await supabase
+        .from('applications')
+        .select('id, full_name, status, submitted_at, photo_url, raw_data')
+        .eq('service_category', CLOUD_APP_CATEGORY)
+        .limit(500);
+      if (!error && Array.isArray(data)) {
+        const match = data
+          .map(mapCloudApplicationRow)
+          .find(
+            (a) =>
+              a.status === 'Approved' &&
+              Boolean(a.cardNumber) &&
+              (a.cardNumber!.toUpperCase() === clean ||
+                a.applicationNumber.toUpperCase() === clean)
+          );
+        if (match) {
+          return {
+            found: true,
+            record: {
+              id: match.id,
+              applicationNumber: match.applicationNumber,
+              cardNumber: match.cardNumber,
+              fullName: match.fullName,
+              status: match.status,
+              issueDate: match.issueDate,
+              photoUrl: match.photoUrl,
+              createdAt: match.createdAt,
+            },
+          };
+        }
+      }
+    } catch {
+      // Fallback to local cache
+    }
+
+    const localMatch = readLocalApps().find(
+      (a) =>
+        a.status === 'Approved' &&
+        Boolean(a.cardNumber) &&
+        (a.cardNumber!.toUpperCase() === clean ||
+          a.applicationNumber.toUpperCase() === clean)
+    );
+    if (!localMatch) return { found: false };
+    return {
+      found: true,
+      record: {
+        id: localMatch.id,
+        applicationNumber: localMatch.applicationNumber,
+        cardNumber: localMatch.cardNumber,
+        fullName: localMatch.fullName,
+        status: localMatch.status,
+        issueDate: localMatch.issueDate,
+        photoUrl: localMatch.photoUrl,
+        createdAt: localMatch.createdAt,
+      },
+    };
+  },
+
+  /**
    * 4. Admin: Fetch All Applications (with automatic non-destructive sync of any local unsynced forms)
    */
   async adminFetchApplications(): Promise<{

@@ -100,6 +100,18 @@ export const SeniorRespectCardPage: React.FC = () => {
             }
           })
           .finally(() => setLookupBusy(false));
+      } else {
+        setLookupBusy(true);
+        setLookupSearched(false);
+        setLookupRecord(null);
+        SeniorRespectService.lookupApprovedCardByCode(q)
+          .then((res) => {
+            if (res.found && res.record) {
+              setLookupSearched(true);
+              setLookupRecord(res.record);
+            }
+          })
+          .finally(() => setLookupBusy(false));
       }
     }
   }, [pageParams?.tab, pageParams?.verifyCode, pageParams?.lookupQuery, pageParams?.lookupDob]);
