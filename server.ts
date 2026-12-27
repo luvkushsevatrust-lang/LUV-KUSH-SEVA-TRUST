@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { createClient } from '@supabase/supabase-js';
 import { handleTrustChatRequest } from './api/chat';
+import { handleStatusSmsRequest } from './api/send-status-sms';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2109,6 +2110,23 @@ async function startServer() {
       return res.status(500).json({ success: false, error: error.message });
     }
     return res.json({ success: true });
+  });
+
+  // Admin Status Notification SMS Endpoint (Fast2SMS / MSG91 / Twilio — server-side secrets only)
+  app.post('/api/send-status-sms', async (req: Request, res: Response) => {
+    const forwarded = req.headers['x-forwarded-for'];
+    const clientIp = Array.isArray(forwarded)
+      ? forwarded[0]
+      : typeof forwarded === 'string'
+      ? forwarded.split(',')[0].trim()
+      : req.socket.remoteAddress || 'unknown';
+    const result = await handleStatusSmsRequest(
+      req.body || {},
+      req.headers.authorization,
+      clientIp,
+      ADMIN_SESSION_SECRET
+    );
+    return res.status(result.status).json(result.body);
   });
 
   // Vite integration: middleware in dev, static serving in prod

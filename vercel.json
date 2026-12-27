@@ -2,6 +2,9 @@
   "functions": {
     "api/chat.ts": {
       "maxDuration": 60
+    },
+    "api/send-status-sms.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

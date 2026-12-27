@@ -51,6 +51,12 @@ import { KanyaVivahAdminPanel } from '../components/KanyaVivahAdminPanel';
 import { SeniorRespectAdminPanel } from '../components/SeniorRespectAdminPanel';
 import { SeniorRespectService } from '../lib/seniorRespectService';
 import {
+  dispatchStatusSmsNotification,
+  StatusNotificationRequest,
+  StatusNotificationResponse,
+} from '../lib/smsNotificationService';
+import { StatusSmsModal } from '../components/StatusSmsModal';
+import {
   ApplicationStatus,
   ServiceCategory,
   ServiceApplication,
@@ -143,6 +149,22 @@ export const AdminDashboardPage: React.FC = () => {
     total: 0,
     pending: 0,
   });
+  const [smsNotification, setSmsNotification] = useState<StatusNotificationResponse | null>(null);
+
+  const triggerAdminStatusSms = async (req: StatusNotificationRequest) => {
+    const res = await dispatchStatusSmsNotification(req);
+    if (res.delivered) {
+      setActionToast({
+        message:
+          language === 'en'
+            ? `${req.status} SMS sent automatically to +91 ${res.mobile10}!`
+            : `आवेदक (+91 ${res.mobile10}) को ${req.status === 'Approved' ? 'स्वीकृति व डाउनलोड लिंक' : 'अस्वीकृति'} SMS अपने-आप भेज दिया गया!`,
+        type: 'success',
+      });
+    } else {
+      setSmsNotification(res);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -805,8 +827,25 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleUpdateStatus = () => {
     if (selectedApp) {
-      updateApplicationStatus(selectedApp.id, newStatus, statusRemark);
+      const targetApp = selectedApp;
+      const chosenStatus = newStatus;
+      const chosenRemark = statusRemark;
+      updateApplicationStatus(targetApp.id, chosenStatus, chosenRemark);
       setSelectedApp(null);
+      if (chosenStatus === 'Approved' || chosenStatus === 'Rejected') {
+        const linkedCard = idCards.find(
+          (c) => c.sourceId === targetApp.id || c.registrationNumber === targetApp.id
+        );
+        void triggerAdminStatusSms({
+          mobile: targetApp.mobile,
+          applicantName: targetApp.fullName,
+          status: chosenStatus,
+          kind: 'application',
+          referenceId: targetApp.id,
+          cardNumber: linkedCard?.cardNumber,
+          reason: chosenStatus === 'Rejected' ? chosenRemark : undefined,
+        });
+      }
     }
   };
 
@@ -2171,12 +2210,62 @@ export const AdminDashboardPage: React.FC = () => {
                                       : `पहचान पत्र "${card.cardNumber}" स्वीकृत व सक्रिय किया गया! प्रिंट विकल्प चालू हुआ।`,
                                   type: 'success',
                                 });
+                                void triggerAdminStatusSms({
+                                  mobile: card.mobile,
+                                  applicantName: card.fullName,
+                                  status: 'Approved',
+                                  kind: 'id_card',
+                                  referenceId: card.registrationNumber,
+                                  cardNumber: card.cardNumber,
+                                });
                               }}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[11px] cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                               title={language === 'en' ? 'Approve & Activate ID Card' : 'पहचान पत्र स्वीकृत व सक्रिय करें'}
                             >
                               <CheckCircle className="w-3.5 h-3.5 inline" />
                               <span>{language === 'en' ? 'Approve' : 'स्वीकृति दें'}</span>
+                            </button>
+                          )}
+
+                          {/* Quick Reject Action for Pending ID Cards */}
+                          {card.status === 'Pending' && card.sourceType !== 'membership' && (
+                            <button
+                              onClick={() => {
+                                updateIdCard(card.id, { status: 'Rejected' });
+                                void triggerAdminStatusSms({
+                                  mobile: card.mobile,
+                                  applicantName: card.fullName,
+                                  status: 'Rejected',
+                                  kind: 'id_card',
+                                  referenceId: card.registrationNumber,
+                                  cardNumber: card.cardNumber,
+                                  reason: language === 'en' ? 'Details could not be verified' : 'विवरण सत्यापित नहीं हो सका',
+                                });
+                              }}
+                              className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded font-bold text-[11px] cursor-pointer"
+                              title={language === 'en' ? 'Reject ID Card & Notify' : 'अस्वीकृत करें व SMS भेजें'}
+                            >
+                              {language === 'en' ? 'Reject' : 'अस्वीकृत'}
+                            </button>
+                          )}
+
+                          {/* Quick Re-send SMS / WhatsApp Download Link for Active or Rejected ID Cards */}
+                          {(isCardActive || card.status === 'Rejected') && (
+                            <button
+                              onClick={() =>
+                                void triggerAdminStatusSms({
+                                  mobile: card.mobile,
+                                  applicantName: card.fullName,
+                                  status: isCardActive ? 'Approved' : 'Rejected',
+                                  kind: 'id_card',
+                                  referenceId: card.registrationNumber,
+                                  cardNumber: card.cardNumber,
+                                })
+                              }
+                              className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded font-bold text-[11px] cursor-pointer"
+                              title={language === 'en' ? 'Send Download Link SMS / WhatsApp' : 'SMS / WhatsApp डाउनलोड लिंक भेजें'}
+                            >
+                              SMS
                             </button>
                           )}
 
@@ -2450,6 +2539,14 @@ export const AdminDashboardPage: React.FC = () => {
                                   language === 'en' ? 'Approved by admin' : 'कार्यालय द्वारा स्वीकृत'
                                 );
                                 setActionToast({ message: language === 'en' ? 'Application approved successfully!' : 'आवेदन सफलतापूर्वक स्वीकृत किया गया!' });
+                                void triggerAdminStatusSms({
+                                  mobile: app.mobile,
+                                  applicantName: app.fullName,
+                                  status: 'Approved',
+                                  kind: 'application',
+                                  referenceId: app.id,
+                                  cardNumber: card?.cardNumber,
+                                });
                               }}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[11px] cursor-pointer shadow-xs inline-flex items-center gap-1"
                               title={language === 'en' ? 'Approve & Unlock Print' : 'स्वीकृति दें (प्रिंट अनलॉक करें)'}
@@ -2463,16 +2560,45 @@ export const AdminDashboardPage: React.FC = () => {
                           {app.status !== 'Rejected' && (
                             <button
                               onClick={() => {
+                                const rejectMsg = language === 'en' ? 'Incomplete documentation' : 'दस्तावेज अपूर्ण';
                                 updateApplicationStatus(
                                   app.id,
                                   'Rejected',
-                                  language === 'en' ? 'Incomplete documentation' : 'दस्तावेज अपूर्ण'
+                                  rejectMsg
                                 );
+                                void triggerAdminStatusSms({
+                                  mobile: app.mobile,
+                                  applicantName: app.fullName,
+                                  status: 'Rejected',
+                                  kind: 'application',
+                                  referenceId: app.id,
+                                  reason: rejectMsg,
+                                });
                               }}
                               className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded font-bold text-[11px] cursor-pointer"
                               title={language === 'en' ? 'Reject' : 'अस्वीकृत करें'}
                             >
                               {language === 'en' ? 'Reject' : 'अस्वीकृत करें'}
+                            </button>
+                          )}
+
+                          {(app.status === 'Approved' || app.status === 'Rejected') && (
+                            <button
+                              onClick={() =>
+                                void triggerAdminStatusSms({
+                                  mobile: app.mobile,
+                                  applicantName: app.fullName,
+                                  status: app.status === 'Approved' ? 'Approved' : 'Rejected',
+                                  kind: 'application',
+                                  referenceId: app.id,
+                                  cardNumber: card?.cardNumber,
+                                  reason: app.status === 'Rejected' ? app.statusRemarks : undefined,
+                                })
+                              }
+                              className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded font-bold text-[11px] cursor-pointer"
+                              title={language === 'en' ? 'Send Status SMS / WhatsApp' : 'SMS / WhatsApp भेजें'}
+                            >
+                              SMS
                             </button>
                           )}
 
@@ -2738,6 +2864,13 @@ export const AdminDashboardPage: React.FC = () => {
                                 setActionToast({
                                   message: language === 'en' ? 'Student approved successfully!' : 'छात्र सफलतापूर्वक स्वीकृत! प्रिंट व कार्ड अनलॉक हो गया।',
                                 });
+                                void triggerAdminStatusSms({
+                                  mobile: stu.mobile,
+                                  applicantName: stu.name,
+                                  status: 'Approved',
+                                  kind: 'student',
+                                  referenceId: stu.registrationNumber || stu.id,
+                                });
                               }}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[11px] cursor-pointer shadow-xs inline-flex items-center gap-1"
                               title={language === 'en' ? 'Approve & Unlock Print/ID' : 'स्वीकृति दें (प्रिंट व कार्ड अनलॉक करें)'}
@@ -2945,6 +3078,13 @@ export const AdminDashboardPage: React.FC = () => {
                                 updateVolunteerStatus(vol.id, 'Active');
                                 setActionToast({
                                   message: language === 'en' ? 'Volunteer approved successfully!' : 'स्वयंसेवक सफलतापूर्वक स्वीकृत! सेवादार पहचान पत्र अनलॉक हो गया।',
+                                });
+                                void triggerAdminStatusSms({
+                                  mobile: vol.mobile,
+                                  applicantName: vol.name,
+                                  status: 'Approved',
+                                  kind: 'volunteer',
+                                  referenceId: vol.id,
                                 });
                               }}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[11px] cursor-pointer shadow-xs inline-flex items-center gap-1"
@@ -5258,13 +5398,24 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
               <button
                 onClick={() => {
-                  updateIdCard(selectedCardForEdit.id, {
-                    status: selectedCardForEdit.status,
-                    issueDate: selectedCardForEdit.issueDate,
-                    validTill: selectedCardForEdit.validTill,
-                    roleOrClass: selectedCardForEdit.roleOrClass,
+                  const edited = selectedCardForEdit;
+                  updateIdCard(edited.id, {
+                    status: edited.status,
+                    issueDate: edited.issueDate,
+                    validTill: edited.validTill,
+                    roleOrClass: edited.roleOrClass,
                   });
                   setSelectedCardForEdit(null);
+                  if (edited.status === 'Active' || edited.status === 'Approved' || edited.status === 'Rejected') {
+                    void triggerAdminStatusSms({
+                      mobile: edited.mobile,
+                      applicantName: edited.fullName,
+                      status: edited.status === 'Rejected' ? 'Rejected' : 'Approved',
+                      kind: 'id_card',
+                      referenceId: edited.registrationNumber,
+                      cardNumber: edited.cardNumber,
+                    });
+                  }
                 }}
                 className="px-4 py-1.5 bg-blue-900 text-white font-bold text-xs rounded-lg shadow cursor-pointer"
               >
@@ -7700,6 +7851,13 @@ export const AdminDashboardPage: React.FC = () => {
           language={language}
         />
       )}
+
+      {/* Status SMS & Direct Download Link Notification Modal */}
+      <StatusSmsModal
+        notification={smsNotification}
+        language={language}
+        onClose={() => setSmsNotification(null)}
+      />
 
     </div>
   );

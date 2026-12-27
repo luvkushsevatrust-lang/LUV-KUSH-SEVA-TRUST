@@ -510,11 +510,12 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
-  // Helper to determine initial page from browser URL pathname or ?verify_src= QR link
+  // Helper to determine initial page from browser URL pathname or SMS/QR deep links
   const getInitialPageFromUrl = (): string => {
     if (typeof window === 'undefined') return 'home';
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get('verify_src')) return 'senior-respect-card';
+    if (sp.get('verify_src') || sp.get('download_src')) return 'senior-respect-card';
+    if (sp.get('download_card')) return 'id-card';
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
     if (!path) return 'home';
     if (path === 'admit-card') return 'id-card';
@@ -529,6 +530,14 @@ export const TrustProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const verifySrc = (sp.get('verify_src') || '').replace(/[^A-Za-z0-9\-]/g, '').trim().slice(0, 40);
     if (verifySrc) {
       return { tab: 'verify', verifyCode: verifySrc };
+    }
+    const downloadSrc = (sp.get('download_src') || '').replace(/[^A-Za-z0-9\-]/g, '').trim().slice(0, 40);
+    if (downloadSrc) {
+      return { tab: 'download', lookupQuery: downloadSrc };
+    }
+    const downloadCard = (sp.get('download_card') || '').replace(/[^A-Za-z0-9\-]/g, '').trim().slice(0, 40);
+    if (downloadCard) {
+      return { downloadCard };
     }
     return {};
   });

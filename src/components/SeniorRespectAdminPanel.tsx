@@ -13,6 +13,7 @@ import {
   FileText,
   HandHeart,
   Loader2,
+  MessageSquare,
   Plus,
   QrCode,
   RefreshCw,
@@ -44,6 +45,11 @@ import {
 import { SeniorRespectDigitalCard } from './SeniorRespectDigitalCard';
 import { getCardPhotoUrl } from '../utils/idCardHelper';
 import { compressImageFile } from '../utils/imageCompressor';
+import {
+  dispatchStatusSmsNotification,
+  StatusNotificationResponse,
+} from '../lib/smsNotificationService';
+import { StatusSmsModal } from './StatusSmsModal';
 
 function formatDateDisplay(iso?: string): string {
   if (!iso) return '—';
@@ -112,6 +118,7 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
   const [rejectModalApp, setRejectModalApp] = useState<SeniorRespectApplication | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [decisionBusyId, setDecisionBusyId] = useState<string | null>(null);
+  const [smsNotification, setSmsNotification] = useState<StatusNotificationResponse | null>(null);
 
   const [deleteConfirm, setDeleteConfirm] = useState<
     | { kind: 'application'; id: string; label: string }
@@ -242,6 +249,32 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
     }
   };
 
+  const sendSeniorStatusSms = async (
+    app: SeniorRespectApplication,
+    status: 'Approved' | 'Rejected',
+    reason?: string
+  ) => {
+    const smsRes = await dispatchStatusSmsNotification({
+      mobile: app.mobile,
+      applicantName: app.fullName,
+      status,
+      kind: 'senior_respect',
+      referenceId: app.applicationNumber,
+      cardNumber: app.cardNumber,
+      reason,
+    });
+    if (smsRes.delivered) {
+      showToast(
+        isHi
+          ? `आवेदक (+91 ${smsRes.mobile10}) को ${status === 'Approved' ? 'स्वीकृति व डाउनलोड लिंक' : 'अस्वीकृति'} SMS भेज दिया गया!`
+          : `${status} SMS delivered to +91 ${smsRes.mobile10}!`,
+        'success'
+      );
+    } else {
+      setSmsNotification(smsRes);
+    }
+  };
+
   const handleApprove = async (app: SeniorRespectApplication) => {
     setDecisionBusyId(app.id);
     try {
@@ -249,15 +282,17 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
         adminRemarks: app.adminRemarks || 'Approved by Trust Admin',
       });
       if (res.success && res.application) {
+        const updatedApp = res.application;
         setApplications((prev) =>
-          prev.map((item) => (item.id === app.id ? res.application! : item))
+          prev.map((item) => (item.id === app.id ? updatedApp : item))
         );
         showToast(
           isHi
-            ? `स्वीकृत! कार्ड नंबर जारी: ${res.application.cardNumber}`
-            : `Approved! Card Number issued: ${res.application.cardNumber}`,
+            ? `स्वीकृत! कार्ड नंबर जारी: ${updatedApp.cardNumber}`
+            : `Approved! Card Number issued: ${updatedApp.cardNumber}`,
           'success'
         );
+        await sendSeniorStatusSms(updatedApp, 'Approved');
       } else {
         showToast(res.error || (isHi ? 'स्वीकृति में त्रुटि हुई।' : 'Approval failed.'), 'error');
       }
@@ -269,15 +304,17 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
   const handleConfirmReject = async () => {
     if (!rejectModalApp) return;
     setDecisionBusyId(rejectModalApp.id);
+    const finalReason =
+      rejectReason.trim() ||
+      (isHi ? 'दस्तावेज़ या विवरण सत्यापित नहीं हो सके।' : 'Details could not be verified.');
     try {
       const res = await SeniorRespectService.adminUpdateDecision(rejectModalApp.id, 'Rejected', {
-        rejectionReason:
-          rejectReason.trim() ||
-          (isHi ? 'दस्तावेज़ या विवरण सत्यापित नहीं हो सके।' : 'Details could not be verified.'),
+        rejectionReason: finalReason,
       });
       if (res.success && res.application) {
+        const updatedApp = res.application;
         setApplications((prev) =>
-          prev.map((item) => (item.id === rejectModalApp.id ? res.application! : item))
+          prev.map((item) => (item.id === rejectModalApp.id ? updatedApp : item))
         );
         setRejectModalApp(null);
         setRejectReason('');
@@ -285,6 +322,7 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
           isHi ? 'आवेदन अस्वीकृत (Rejected) किया गया।' : 'Application marked as Rejected.',
           'info'
         );
+        await sendSeniorStatusSms(updatedApp, 'Rejected', finalReason);
       } else {
         showToast(res.error || (isHi ? 'त्रुटि हुई।' : 'Update failed.'), 'error');
       }
@@ -950,6 +988,23 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                   <span>{isHi ? 'कार्ड' : 'Card'}</span>
+                                </button>
+                              )}
+
+                              {(app.status === 'Approved' || app.status === 'Rejected') && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    sendSeniorStatusSms(
+                                      app,
+                                      app.status === 'Approved' ? 'Approved' : 'Rejected',
+                                      app.rejectionReason
+                                    )
+                                  }
+                                  className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg cursor-pointer"
+                                  title={isHi ? 'SMS / WhatsApp भेजें' : 'Send Status SMS / WhatsApp'}
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
                                 </button>
                               )}
 
@@ -1752,6 +1807,13 @@ export const SeniorRespectAdminPanel: React.FC<SeniorRespectAdminPanelProps> = (
           </div>
         </div>
       )}
+
+      {/* Status SMS & Direct Download Link Notification Modal */}
+      <StatusSmsModal
+        notification={smsNotification}
+        language={language}
+        onClose={() => setSmsNotification(null)}
+      />
     </div>
   );
 };

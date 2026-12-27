@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTrust } from '../context/TrustContext';
 import {
   ShieldCheck,
@@ -16,7 +16,7 @@ import { getCardPhotoUrl } from '../utils/idCardHelper';
 import { SafeImage } from '../components/SafeImage';
 
 export const IdCardPortalPage: React.FC = () => {
-  const { searchIdCard, setActiveIdCard, setVerifyModalCard, setCurrentPage, settings, language, t } =
+  const { searchIdCard, setActiveIdCard, setVerifyModalCard, setCurrentPage, pageParams, settings, language, t } =
     useTrust();
   const [query, setQuery] = useState('');
   const [dob, setDob] = useState('');
@@ -25,6 +25,44 @@ export const IdCardPortalPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState('');
 
   const [isSearching, setIsSearching] = useState(false);
+
+  // Auto-load ID Card directly when opened via Approval SMS download link (?download_card=...)
+  useEffect(() => {
+    const code = typeof pageParams?.downloadCard === 'string' ? pageParams.downloadCard.trim() : '';
+    if (!code) return;
+    let active = true;
+    setQuery(code);
+    setDob('');
+    setErrorMessage('');
+    setIsSearching(true);
+    searchIdCard(code)
+      .then((res) => {
+        if (!active) return;
+        setSearched(true);
+        if (res.card) {
+          setFoundCard(res.card);
+          if (res.error) {
+            setErrorMessage(res.error);
+          } else if (res.card.status === 'Active' || res.card.status === 'Approved') {
+            setActiveIdCard(res.card);
+          }
+        } else {
+          setFoundCard(null);
+          setErrorMessage(
+            res.error ||
+              (language === 'en'
+                ? 'ID Card not found. Please verify your ID card number or mobile number.'
+                : 'पहचान पत्र नहीं मिला। कृपया पहचान पत्र संख्या या मोबाइल नंबर जांचें।')
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsSearching(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pageParams?.downloadCard]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
